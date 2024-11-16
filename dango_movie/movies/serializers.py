@@ -1,15 +1,82 @@
 from rest_framework import serializers
 from .models import Movie
+from django.contrib.auth import get_user_model
 
 
-class MovieListSerializer(serializers.ModelSerializer):
-    class Meta:
-        model = Movie
-        fields = ('id',)
+# class UserInfoSerializer(serializers.ModelSerializer):
+#     class Meta:
+#         model = get_user_model()
+#         fields = (
+#             "id",
+#             "nickname",
+#         )
+
+# class MovielistSerializer(serializers.ModelSerializer):
+
+#     class Meta:
+#         model = Movie
+#         fields = "__all__"
 
 
-class MovieSerializer(serializers.ModelSerializer):
-    class Meta:
-        model = Movie
-        fields = '__all__'
-        read_only_fields = ('user',)
+# class MovieSerializer(serializers.ModelSerializer):
+#     class Meta:
+#         model = Movie
+#         fields = "__all__"
+
+
+# class ReviewlistSerializer(serializers.ModelSerializer):
+#     user = UserInfoSerializer()
+#     movie = MovieSerializer()
+
+#     class Meta:
+#         model = Review
+#         fields = (
+#             "id",
+#             "title",
+#             "rank",
+#             "content",
+#             "created_at",
+#             "user",
+#             "movie_id",
+#             "movie",
+#         )
+
+
+# class ReviewDetailSerializer(serializers.ModelSerializer):
+#     user = UserInfoSerializer()
+#     movie = MovieSerializer()
+
+#     class Meta:
+#         model = Review
+#         fields = (
+#             "id",
+#             "user",
+#             "rank",
+#             "movie",
+#             "title",
+#             "content",
+#             "created_at",
+#             "updated_at",
+#         )
+
+
+# class ReviewSerializer(serializers.ModelSerializer):
+
+#     class Meta:
+#         model = Review
+#         fields = ("id", "rank", "title", "content")
+
+
+# class CommentlistSerializer(serializers.ModelSerializer):
+#     user = UserInfoSerializer()
+
+#     class Meta:
+#         model = Comment
+#         fields = ("id", "content", "user", "created_at")
+
+
+# class CommentSerializer(serializers.ModelSerializer):
+
+#     class Meta:
+#         model = Comment
+#         fields = ("id", "content", "user", "created_at")
