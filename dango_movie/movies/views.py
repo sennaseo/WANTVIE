@@ -8,9 +8,9 @@ from rest_framework.decorators import permission_classes, api_view
 from rest_framework.permissions import IsAuthenticated, AllowAny
 from django.shortcuts import get_object_or_404, get_list_or_404
 import requests
-import re
 from django.conf import settings
 from dotenv import load_dotenv
+from googletrans import Translator
 
 # 환경변수 로드
 load_dotenv()
@@ -42,8 +42,7 @@ def modify_title(title):
         title_variations.append(title.split(":")[0])
 
     return title_variations
-
-
+# 오피스박스
 @api_view(["GET"])
 def daily_boxoffice(request):
     # 어제 날짜 구하기 (YYYYMMDD 형식)
@@ -110,8 +109,9 @@ def daily_boxoffice(request):
 
     return Response(movie_data)
 
+# 오피스박스 디테일
 @api_view(["GET"])
-def movie_detail(request, movie_id):
+def boxoffice_detail(request, movie_id):
     # 어제 날짜 구하기 (YYYYMMDD 형식)
     yesterday = (datetime.now() - timedelta(days=1)).strftime("%Y%m%d")
 
@@ -229,43 +229,65 @@ def movie_detail(request, movie_id):
 
     return Response(movie_info)
 
-
-@api_view(["GET"])
-def liked_movies(request):
-    """사용자가 좋아요한 영화 목록"""
-    if not request.user.is_authenticated:
-        return Response({"error": "로그인이 필요합니다."}, status=401)
-
-    movies = Movie.objects.filter(liked_by=request.user).values(
-        "tmdb_id", "title", "poster_path", "release_date", "vote_average"
-    )
-
-    return Response({"count": len(movies), "movies": movies})
-
-
+# 장르 리스트
 @api_view(["GET"])
 def genre_list(request):
-    genres = Genre.objects.all().values("id", "name")
-    return Response(genres)
+    """TMDB에서 제공하는 전체 장르 목록 가져오기"""
+    # TMDB 장르 목록 API 호출
+    url = f"{TMDB_BASE_URL}/genre/movie/list"
+    response = requests.get(
+        url,
+        params={
+            "api_key": TMDB_API_KEY,
+            "language": "ko-KR"  # 한글 장르명
+        }
+    )
+    
+    # API 응답 처리
+    if response.status_code == 200:
+        genres = response.json().get("genres", [])
+        return Response(genres)
+    
+    return Response({"error": "장르 정보를 가져올 수 없습니다."}, status=404)
 
+# 장르 별 영화
+@api_view(["GET"])
+def movies_by_genre(request, genre_id):
+    """특정 장르의 영화 목록 가져오기"""
+    url = f"{TMDB_BASE_URL}/discover/movie"
+    response = requests.get(
+        url,
+        params={
+            "api_key": TMDB_API_KEY,
+            "language": "ko-KR",
+            "with_genres": genre_id,  # 장르 ID
+            "sort_by": "popularity.desc",  # 인기도순 정렬
+            "page": request.GET.get('page', 1)  # 페이지 번호
+        }
+    )
+    
+    if response.status_code == 200:
+        data = response.json()
+        movies = []
+        
+        for movie in data.get("results", []):
+            movies.append({
+                "id": movie["id"],
+                "title": movie["title"],
+                "poster": f"https://image.tmdb.org/t/p/w500{movie['poster_path']}" if movie.get('poster_path') else None,
+                "release_date": movie["release_date"],
+                "vote_average": round(movie.get("vote_average", 0), 1)
+            })
+        
+        return Response({
+            "genre_id": genre_id,
+            "page": request.GET.get('page', 1),
+            "movies": movies
+        })
+    
+    return Response({"error": "영화 정보를 가져올 수 없습니다."}, status=404)
 
-@api_view(["POST"])
-def toggle_like(request, movie_id):
-    if not request.user.is_authenticated:
-        return Response({"error": "로그인이 필요합니다."}, status=401)
-
-    movie = get_object_or_404(Movie, tmdb_id=movie_id)
-
-    if request.user in movie.liked_by.all():
-        movie.liked_by.remove(request.user)
-        message = "좋아요가 취소되었습니다."
-    else:
-        movie.liked_by.add(request.user)
-        message = "좋아요가 추가되었습니다."
-
-    return Response({"message": message})
-
-
+# 유저 추천 영화
 @api_view(["GET"])
 def recommend_movies(request):
     if not request.user.is_authenticated:
@@ -327,85 +349,176 @@ def recommend_movies(request):
 
     return Response({"count": len(movie_list), "movies": movie_list})
 
-
+# 단편 영화
 @api_view(["GET"])
 def short_movies(request):
     """30분 이하의 영화 목록"""
-
     short_movies = []
-    page = int(request.GET.get("page", 1))
-
-    # 여러 페이지를 검색하여 더 많은 영화 확인
-    for current_page in range(page, page + 5):  # 한 번에 3페이지씩 검색
-        # TMDB discover API로 영화 검색
-        url = f"{TMDB_BASE_URL}/discover/movie"
-        params = {
+    page = int(request.GET.get('page', 1))
+    translator = Translator()  # 번역기 초기화
+    
+    keywords = ["short film", "단편영화", "단편", "short"]
+    
+    for keyword in keywords:
+        search_url = f"{TMDB_BASE_URL}/search/movie"
+        search_params = {
             "api_key": TMDB_API_KEY,
             "language": "ko-KR",
-            "sort_by": "release_date.desc",  # 최신순으로 정렬
-            "page": current_page,
-            "include_adult": False,
-            "include_video": True,  # 비디오 콘텐츠 포함
-            "vote_count.gte": 5,  # 최소 평점 수 낮춤
+            "query": keyword,
+            "page": page,
+            "include_adult": False
         }
-
-        response = requests.get(url, params=params)
+        
+        response = requests.get(search_url, params=search_params)
         movies_data = response.json().get("results", [])
-
-        # 각 영화의 상세 정보를 확인
+        
         for movie in movies_data:
             detail_url = f"{TMDB_BASE_URL}/movie/{movie['id']}"
             detail_params = {
                 "api_key": TMDB_API_KEY,
                 "language": "ko-KR",
             }
-
+            
             detail_response = requests.get(detail_url, params=detail_params)
             if detail_response.status_code == 200:
                 movie_detail = detail_response.json()
-
-                # 러닝타임이 30분 이하인 영화만 선택
                 runtime = movie_detail.get("runtime", 0)
+                
                 if 0 < runtime <= 30:
-                    print(
-                        f"Found short movie: {movie['title']} ({runtime} minutes)"
-                    )  # 디버깅용
-
-                    # 스틸컷 가져오기
-                    stills_url = f"{TMDB_BASE_URL}/movie/{movie['id']}/images"
-                    stills = requests.get(stills_url, params={"api_key": TMDB_API_KEY})
-                    stills_data = stills.json().get("backdrops", [])[:3]
-
+                    # overview 가져오기 (한국어 우선, 없으면 영어)
+                    overview = movie.get("overview") or movie_detail.get("overview")
+                    
+                    # 영어 텍스트인 경우 한국어로 번역
+                    if overview and not any(0xAC00 <= ord(c) <= 0xD7A3 for c in overview):
+                        try:
+                            translated = translator.translate(overview, dest='ko')
+                            overview = translated.text
+                        except:
+                            overview = "줄거리 정보가 없습니다."
+                    
                     movie_info = {
                         "id": movie["id"],
                         "title": movie["title"],
                         "original_title": movie["original_title"],
                         "release_date": movie["release_date"],
                         "runtime": runtime,
-                        "overview": movie_detail.get(
-                            "overview", "줄거리 정보가 없습니다."
-                        ),
-                        "vote_average": round(movie_detail.get("vote_average", 0), 1),
-                        "poster": (
-                            f"https://image.tmdb.org/t/p/w500{movie['poster_path']}"
-                            if movie.get("poster_path")
-                            else None
-                        ),
-                        "stills": [
-                            f"https://image.tmdb.org/t/p/original{img['file_path']}"
-                            for img in stills_data
-                        ],
+                        "overview": overview,
+                        "vote_average": round(movie.get("vote_average", 0), 1),
+                        "poster": (f"https://image.tmdb.org/t/p/w500{movie['poster_path']}" 
+                                if movie.get("poster_path") else None),
                     }
-
-                    short_movies.append(movie_info)
-
-                    # 10개 찾으면 중단
-                    if len(short_movies) >= 10:
-                        break
-
+                    
+                    if movie_info not in short_movies:
+                        short_movies.append(movie_info)
+        
         if len(short_movies) >= 10:
             break
+    
+    return Response({
+        "current_page": page,
+        "total_count": len(short_movies),
+        "movies": short_movies
+    })
 
-    return Response(
-        {"current_page": page, "total_count": len(short_movies), "movies": short_movies}
+# 영화 디테일
+@api_view(["GET"])
+def movie_detail(request, movie_id):
+    """
+    TMDB ID를 사용해서 영화의 상세 정보를 가져오는 함수
+    - movie_id: TMDB에서 사용하는 영화의 고유 ID
+    """
+    # TMDB에서 영화 상세 정보 가져오기
+    movie_url = f"{TMDB_BASE_URL}/movie/{movie_id}"
+    movie_response = requests.get(movie_url, params={
+        "api_key": TMDB_API_KEY,
+        "language": "ko-KR",
+    })
+    
+    # 영화를 찾을 수 없는 경우
+    if movie_response.status_code != 200:
+        return Response({"error": "영화를 찾을 수 없습니다."}, status=404)
+    
+    # API 응답을 JSON으로 변환
+    movie = movie_response.json()
+    
+    # 기본 영화 정보 구성
+    movie_info = {
+        "id": movie["id"],
+        "title": movie["title"],
+        "original_title": movie["original_title"],
+        "release_date": movie["release_date"],
+        "overview": movie.get("overview", "줄거리 정보가 없습니다."),
+        "runtime": movie.get("runtime"),
+        "vote_average": round(movie.get("vote_average", 0), 1),
+        "genres": [genre["name"] for genre in movie.get("genres", [])],
+        
+        # 포스터와 배경 이미지 URL 생성
+        "poster": f"https://image.tmdb.org/t/p/w500{movie['poster_path']}" if movie.get('poster_path') else None,
+    }
+    
+    # 스틸컷 이미지 가져오기
+    images_response = requests.get(
+        f"{TMDB_BASE_URL}/movie/{movie_id}/images", 
+        params={"api_key": TMDB_API_KEY}
     )
+    
+    if images_response.status_code == 200:
+        images = images_response.json()
+        movie_info["stills"] = [
+            f"https://image.tmdb.org/t/p/original{img['file_path']}"
+            for img in images.get("backdrops", [])[:5]  # 최대 5개
+        ]
+    
+    # 출연진 정보 가져오기
+    credits_response = requests.get(
+        f"{TMDB_BASE_URL}/movie/{movie_id}/credits",
+        params={"api_key": TMDB_API_KEY}
+    )
+    
+    if credits_response.status_code == 200:
+        credits = credits_response.json()
+        movie_info["cast"] = []
+        
+        # 주요 출연진 5명만 추가
+        for actor in credits.get("cast", [])[:5]:
+            actor_info = {
+                "name": actor["name"],
+                "character": actor["character"],
+            }
+            # 배우 프로필 이미지가 있는 경우에만 추가
+            if actor.get('profile_path'):
+                actor_info["profile_path"] = f"https://image.tmdb.org/t/p/w185{actor['profile_path']}"
+            
+            movie_info["cast"].append(actor_info)
+    
+    return Response(movie_info)
+
+# 좋아요 토글
+@api_view(["POST"])
+def toggle_like(request, movie_id):
+    if not request.user.is_authenticated:
+        return Response({"error": "로그인이 필요합니다."}, status=401)
+
+    movie = get_object_or_404(Movie, tmdb_id=movie_id)
+
+    if request.user in movie.liked_by.all():
+        movie.liked_by.remove(request.user)
+        message = "좋아요가 취소되었습니다."
+    else:
+        movie.liked_by.add(request.user)
+        message = "좋아요가 추가되었습니다."
+
+    return Response({"message": message})
+
+# 좋아요 한 영화
+@api_view(["GET"])
+def liked_movies(request):
+    """사용자가 좋아요한 영화 목록"""
+    if not request.user.is_authenticated:
+        return Response({"error": "로그인이 필요합니다."}, status=401)
+
+    movies = Movie.objects.filter(liked_by=request.user).values(
+        "tmdb_id", "title", "poster_path", "release_date", "vote_average"
+    )
+
+    return Response({"count": len(movies), "movies": movies})
