@@ -22,9 +22,6 @@ env = environ.Env(DEBUG=(bool, True))
 environ.Env.read_env(env_file=os.path.join(BASE_DIR, ".env"))
 TMDB_API_KEY = env("TMDB_API_KEY")  # 실제 API 키로 교체하세요
 KOBIS_API_KEY = env("KOBIS_API_KEY")
-TMDB_BASE_URL = "https://api.themoviedb.org/3"
-KOBIS_BASE_URL = "http://www.kobis.or.kr/kobisopenapi/webservice/rest/boxoffice/searchDailyBoxOfficeList.json"
-
 
 # Quick-start development settings - unsuitable for production
 # See https://docs.djangoproject.com/en/4.2/howto/deployment/checklist/
