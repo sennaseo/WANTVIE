@@ -1,6 +1,8 @@
 <template>
-  <div>
-    
+  <div class="container">
+    <div>
+      
+    </div>
   </div>
 </template>
 
@@ -9,5 +11,7 @@
 </script>
 
 <style scoped>
-
+.container{
+  width: 100%;
+}
 </style>
