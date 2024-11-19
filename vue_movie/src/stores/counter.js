@@ -51,5 +51,7 @@ export const useMovieStore = defineStore('counter', () => {
     })
     .catch(err => console.log(err))
   }
+
+  
   return { isLogin, signUp, logIn, token, API_URL }
 }, {persist: true})
