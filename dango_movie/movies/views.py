@@ -2,7 +2,7 @@ from rest_framework.response import Response
 from rest_framework import status
 from datetime import datetime, timedelta
 from .models import Movie, Review, Comment, Genre
-
+from .serializers import ReviewSerializer, MovieSerializer
 # permission Decorators
 from rest_framework.decorators import permission_classes, api_view
 from rest_framework.permissions import IsAuthenticated, AllowAny
@@ -522,3 +522,166 @@ def liked_movies(request):
     )
 
     return Response({"count": len(movies), "movies": movies})
+
+@api_view(['GET'])
+def new_movies(request):
+    # 날짜 설정 (한달 전 ~ 한달 후)
+    today = datetime.now()
+    one_month_ago = (today - timedelta(days=30)).strftime("%Y-%m-%d")
+    one_month_later = (today + timedelta(days=30)).strftime("%Y-%m-%d")
+    
+    # TMDB API 호출
+    url = "https://api.themoviedb.org/3/discover/movie"
+    params = {
+        'api_key': TMDB_API_KEY,
+        'language': 'ko-KR',
+        'region': 'KR',
+        'release_date.gte': one_month_ago,
+        'release_date.lte': one_month_later,
+        'sort_by': 'release_date.desc',
+    }
+    
+    response = requests.get(url, params=params)
+    data = response.json()
+    
+    movies = []
+    for movie in data.get('results', []):
+        if movie.get('release_date'):  # 개봉일이 있는 영화만 포함
+            movies.append({
+                'title': movie.get('title'),
+                'release_date': movie.get('release_date'),
+                'overview': movie.get('overview', '줄거리 정보가 없습니다.'),
+                'poster': f"https://image.tmdb.org/t/p/w500{movie.get('poster_path')}" if movie.get('poster_path') else None,
+                'status': '개봉 예정' if datetime.strptime(movie['release_date'], '%Y-%m-%d') > today else '상영중'
+            })
+    
+    return Response(movies)
+
+# 날씨별 장르 매핑 (TMDB 장르 ID 사용)
+WEATHER_GENRES = {
+    'Clear': [35, 12],     # 맑음 → 코미디, 모험
+    'Clouds': [9648, 80],  # 흐림 → 미스터리, 범죄
+    'Rain': [10749, 18],   # 비 → 로맨스, 드라마
+    'Snow': [14, 878],     # 눈 → 판타지, SF
+    'default': [28, 35]    # 기본 → 액션, 코미디
+}
+
+@api_view(['GET'])
+def weather_movies(request):
+    try:
+        # 1. 서울 날씨 가져오기
+        weather_url = f"http://api.openweathermap.org/data/2.5/weather?q=Seoul&appid={WEATHER_API_KEY}&units=metric"
+        weather = requests.get(weather_url).json()
+        
+        # 현재 날씨 상태
+        weather_condition = weather['weather'][0]['main']
+        temp = weather['main']['temp']
+        
+        # 2. 날씨에 맞는 장르 선택
+        genres = WEATHER_GENRES.get(weather_condition, WEATHER_GENRES['default'])
+        
+        # 3. TMDB에서 영화 가져오기
+        movies_url = f"https://api.themoviedb.org/3/discover/movie"
+        params = {
+            'api_key': TMDB_API_KEY,
+            'language': 'ko-KR',
+            'with_genres': ','.join(map(str, genres)),
+            'sort_by': 'popularity.desc',
+        }
+        
+        movies_response = requests.get(movies_url, params=params).json()
+        
+        # 상위 6개 영화 중 랜덤으로 4개 선택
+        selected_movies = random.sample(movies_response['results'][:6], min(4, len(movies_response['results'])))
+        
+        # 4. 결과 데이터 구성
+        movies = [{
+            'title': movie['title'],
+            'poster': f"https://image.tmdb.org/t/p/w500{movie['poster_path']}" if movie['poster_path'] else None,
+            'overview': movie.get('overview', '줄거리 정보가 없습니다.'),
+            'rating': round(movie['vote_average'], 1),
+            'release_date': movie['release_date']
+        } for movie in selected_movies]
+        
+        # 날씨별 메시지
+        weather_messages = {
+            'Clear': '맑은 날엔 신나는 영화 어떠세요?',
+            'Clouds': '흐린 날엔 미스터리 영화가 딱이에요!',
+            'Rain': '비 오는 날엔 로맨틱한 영화 추천드려요~',
+            'Snow': '눈 오는 날엔 판타지 영화가 어울려요!',
+            'default': '오늘은 이런 영화 어떠세요?'
+        }
+        
+        return Response({
+            'weather': {
+                'condition': weather_condition,
+                'temperature': f'{temp}°C'
+            },
+            'message': weather_messages.get(weather_condition, weather_messages['default']),
+            'movies': movies
+        })
+        
+    except Exception as e:
+        return Response({
+            'error': '영화 추천을 가져오는 중 문제가 발생했습니다.',
+            'detail': str(e)
+        }, status=500)
+
+# 리뷰 기능
+@api_view(['POST'])
+@permission_classes([IsAuthenticated])
+def create_review(request, movie_id):
+    """영화 리뷰 작성"""
+    movie = get_object_or_404(Movie, movie_id=movie_id)
+    
+    try:
+        # 이미 작성한 리뷰가 있는지 확인
+        review = Review.objects.get(movie=movie, user=request.user)
+        return Response({'error': '이미 리뷰를 작성하셨습니다.'}, status=status.HTTP_400_BAD_REQUEST)
+    except Review.DoesNotExist:
+        # 리뷰 생성
+        serializer = ReviewSerializer(data=request.data)
+        if serializer.is_valid():
+            serializer.save(
+                movie=movie,
+                user=request.user
+            )
+            return Response(serializer.data, status=status.HTTP_201_CREATED)
+        return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
+
+@api_view(['GET'])
+def movie_reviews(request, movie_id):
+    """영화의 전체 리뷰 조회"""
+    movie = get_object_or_404(Movie, movie_id=movie_id)
+    reviews = Review.objects.filter(movie=movie).order_by('-created_at')
+    serializer = ReviewSerializer(reviews, many=True)
+    return Response(serializer.data)
+
+@api_view(['PUT', 'DELETE'])
+@permission_classes([IsAuthenticated])
+def review_update_delete(request, review_id):
+    """리뷰 수정 및 삭제"""
+    review = get_object_or_404(Review, id=review_id)
+    
+    # 리뷰 작성자 확인
+    if review.user != request.user:
+        return Response({'error': '권한이 없습니다.'}, status=status.HTTP_403_FORBIDDEN)
+    
+    if request.method == 'PUT':
+        serializer = ReviewSerializer(review, data=request.data)
+        if serializer.is_valid():
+            serializer.save()
+            return Response(serializer.data)
+        return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
+    
+    elif request.method == 'DELETE':
+        review.delete()
+        return Response({'message': '리뷰가 삭제되었습니다.'}, status=status.HTTP_204_NO_CONTENT)
+
+@api_view(['GET'])
+@permission_classes([IsAuthenticated])
+def user_reviews(request):
+    """로그인한 유저의 전체 리뷰 조회"""
+    reviews = Review.objects.filter(user=request.user).order_by('-created_at')
+    serializer = ReviewSerializer(reviews, many=True)
+    return Response(serializer.data)

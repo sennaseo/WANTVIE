@@ -15,6 +15,7 @@ class Movie(models.Model):
     title = models.CharField(max_length=100)
     overview = models.TextField()
     poster_path = models.TextField(null=True)
+    backdrops = models.TextField(null=True)
     release_date = models.DateField()
     vote_average = models.FloatField(null=True)
     like_users = models.ManyToManyField(
