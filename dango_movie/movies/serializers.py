@@ -11,93 +11,62 @@ class UserSerializer(serializers.ModelSerializer):
             "username",
         )
 
-# class MovielistSerializer(serializers.ModelSerializer):
-
+# class MovieSerializer(serializers.ModelSerializer):
 #     class Meta:
 #         model = Movie
 #         fields = "__all__"
-
-
-class MovieSerializer(serializers.ModelSerializer):
-    class Meta:
-        model = Movie
-        fields = "__all__"
-
-
-# class ReviewlistSerializer(serializers.ModelSerializer):
-#     user = UserInfoSerializer()
-#     movie = MovieSerializer()
-
-#     class Meta:
-#         model = Review
-#         fields = (
-#             "id",
-#             "title",
-#             "rank",
-#             "content",
-#             "created_at",
-#             "user",
-#             "movie_id",
-#             "movie",
-#         )
-
-
-# class ReviewDetailSerializer(serializers.ModelSerializer):
-#     user = UserInfoSerializer()
-#     movie = MovieSerializer()
-
-#     class Meta:
-#         model = Review
-#         fields = (
-#             "id",
-#             "user",
-#             "rank",
-#             "movie",
-#             "title",
-#             "content",
-#             "created_at",
-#             "updated_at",
-#         )
 
 class ReviewSerializer(serializers.ModelSerializer):
     user = UserSerializer(read_only=True)
     movie_title = serializers.CharField(source='movie.title', read_only=True)
     created_at = serializers.DateTimeField(format="%Y-%m-%d %H:%M", read_only=True)
     updated_at = serializers.DateTimeField(format="%Y-%m-%d %H:%M", read_only=True)
+    username = serializers.CharField(source='user.username', read_only=True)
     
     class Meta:
         model = Review
-        fields = (
+        fields = [
             'id', 
             'title',
             'content', 
             'rank', 
             'created_at', 
             'updated_at',
+            'user',
             'username',
             'movie_title',
-            'movie',
-            'user'
-        )
-        read_only_fields = ('user', 'movie')
+        ]
+        read_only_fields = ['user', 'movie']
 
+    # 평점 유효성 검사
     def validate_rank(self, value):
-        # """평점 유효성 검사"""
         if not (1 <= value <= 5):
             raise serializers.ValidationError("평점은 1점에서 5점 사이여야 합니다.")
         return value
 
 
-# class CommentlistSerializer(serializers.ModelSerializer):
-#     user = UserInfoSerializer()
+class CommentSerializer(serializers.ModelSerializer):
+    username = serializers.CharField(source='user.username', read_only=True)
+    
+    class Meta:
+        model = Comment
+        fields = (
+            'id', 
+            'content', 
+            'created_at', 
+            'updated_at', 
+            'review', 
+            'user',
+            'username'
+        )
+        read_only_fields = ('user','review')
 
-#     class Meta:
-#         model = Comment
-#         fields = ("id", "content", "user", "created_at")
 
 
-# class CommentSerializer(serializers.ModelSerializer):
-
-#     class Meta:
-#         model = Comment
-#         fields = ("id", "content", "user", "created_at")
+# 댓글을 포함한 리뷰 시리얼라이저
+class ReviewWithCommentsSerializer(ReviewSerializer):
+    comments = CommentSerializer(many=True, read_only=True)
+    
+    class Meta(ReviewSerializer.Meta):
+        fields = ReviewSerializer.Meta.fields + ['comments']
+    

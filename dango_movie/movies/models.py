@@ -11,11 +11,10 @@ class Genre(models.Model):
 
 
 class Movie(models.Model):
-    movie_id = models.IntegerField()
+    movie_id = models.IntegerField(unique=True)
     title = models.CharField(max_length=100)
-    overview = models.TextField()
-    poster_path = models.TextField(null=True)
-    backdrops = models.TextField(null=True)
+    overview = models.TextField(null=True, blank=True)
+    poster_path = models.TextField(null=True, blank=True)
     release_date = models.DateField()
     vote_average = models.FloatField(null=True)
     like_users = models.ManyToManyField(
@@ -35,20 +34,26 @@ class Review(models.Model):
     updated_at = models.DateTimeField(auto_now=True)
     movie = models.ForeignKey(Movie, on_delete=models.CASCADE)
     user = models.ForeignKey(
-        settings.AUTH_USER_MODEL, on_delete=models.CASCADE, default=""
+        settings.AUTH_USER_MODEL, on_delete=models.CASCADE
     )
 
+    class Meta:
+        unique_together = ('movie', 'user')
+
     def __str__(self):
-        return self.title
+        return f"{self.user.username}'s review for {self.movie.title}"
 
 
 class Comment(models.Model):
     content = models.TextField()
     created_at = models.DateTimeField(auto_now_add=True)
-    review = models.ForeignKey(Review, on_delete=models.CASCADE)
+    updated_at = models.DateTimeField(auto_now=True)
+    review = models.ForeignKey(Review, on_delete=models.CASCADE, related_name='comments')
     user = models.ForeignKey(
-        settings.AUTH_USER_MODEL, on_delete=models.CASCADE, default=""
+        settings.AUTH_USER_MODEL, 
+        on_delete=models.CASCADE,
+        related_name='review_comments'
     )
 
-    def __str__(self):
-        return self.content
+    class Meta:
+        ordering = ['-created_at']  # 최신 댓글이 먼저 보이도록 정렬
