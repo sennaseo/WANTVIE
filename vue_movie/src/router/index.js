@@ -3,6 +3,7 @@ import MovieView from '@/views/movies/MovieView.vue'
 import ProfileView from '@/views/accounts/ProfileView.vue'
 import SignUpView from '@/views/accounts/SignUpView.vue'
 import { createRouter, createWebHistory } from 'vue-router'
+import MovieDetailView from '@/views/movies/MovieDetailView.vue'
 
 
 const router = createRouter({
@@ -27,6 +28,11 @@ const router = createRouter({
       path: '/accounts/profile',
       name: 'ProfileView',
       component: ProfileView
+    },
+    {
+      path: '/weather/:id',
+      name: 'WeatherDetail',
+      component: MovieDetailView
     }
   ],
 })

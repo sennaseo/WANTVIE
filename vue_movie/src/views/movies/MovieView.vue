@@ -1,6 +1,9 @@
 <template>
-  <MovieViewCircle />
+  <div class="player-container">
+    <MovieViewCircle />
+  </div>
   <MovieViewList />
+  <footer></footer>
 </template>
 
 <script setup>
@@ -10,5 +13,16 @@ import MovieViewList from '@/components/movies/MovieViewList.vue';
 </script>
 
 <style scoped>
-
+.player-container {
+  position: relative;
+  width: 100%;
+  height: 95vh;
+  background: #f5f5f5;
+  overflow: hidden;
+}
+footer{
+  width: 100%;
+  height: 20vh;
+  background-color: #141414;
+}
 </style>

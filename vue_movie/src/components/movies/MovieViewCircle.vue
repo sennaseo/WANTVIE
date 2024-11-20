@@ -18,11 +18,6 @@
             <button class="buy-btn">Buy tickets</button>
           </div>
         </div>
-        <video controls width="500">
-          <source :src="videoUrl" type="video/mp4">
-          Your browser does not support the video tag.
-        </video>
-        <!-- <img class="music-bar content" src="@/assets/musicbar.gif" alt=""> -->
       </div>
     </TransitionGroup>
   </div>
@@ -99,7 +94,7 @@ const prevSlide = () => {
 .slider-container {
   position: relative;
   width: 100%;
-  height: 70vh;
+  height: 80vh;
   display: flex;
   justify-content: center;
   align-items: center;

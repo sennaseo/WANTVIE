@@ -23,10 +23,10 @@
 </template>
 
 <script setup>
-import { useMovieStore } from '@/stores/counter';
+import { useAccountStore } from '@/stores/account';
 import { ref } from 'vue';
 
-const store = useMovieStore()
+const store = useAccountStore()
 
 const username = ref(null)
 const password1 = ref(null)

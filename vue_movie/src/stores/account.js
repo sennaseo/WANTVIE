@@ -3,7 +3,7 @@ import { defineStore } from 'pinia'
 import axios from 'axios'
 import router from '@/router'
 
-export const useMovieStore = defineStore('counter', () => {
+export const useAccountStore = defineStore('account', () => {
   const API_URL = 'http://127.0.0.1:8000'
   const token = ref(null)
   const isLogin = computed(()=>{

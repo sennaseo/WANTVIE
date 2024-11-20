@@ -9,9 +9,7 @@
     </nav>
     <RouterLink class="nav-btn" :to="{name: 'ProfileView'}">Profile</RouterLink>
     </header>
-    <div class="player-container">
-      <RouterView />
-    </div>
+    <RouterView />
 </template>
 <script setup>
 import { RouterLink, RouterView } from 'vue-router'
@@ -23,16 +21,9 @@ import { RouterLink, RouterView } from 'vue-router'
 header{
   background: #f5f5f5;
   width: 100%;
-  height: 10vh;
+  height: 5vh;
   display: flex;
   justify-content: center;
-}
-.player-container {
-  position: relative;
-  width: 100%;
-  height: 90vh;
-  background: #f5f5f5;
-  overflow: hidden;
 }
 .logo {
   position: absolute;
