@@ -16,7 +16,7 @@ import MovieViewList from '@/components/movies/MovieViewList.vue';
 .player-container {
   position: relative;
   width: 100%;
-  height: 95vh;
+  height: 90vh;
   background: #f5f5f5;
   overflow: hidden;
 }

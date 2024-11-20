@@ -21,7 +21,7 @@ import { RouterLink, RouterView } from 'vue-router'
 header{
   background: #f5f5f5;
   width: 100%;
-  height: 5vh;
+  height: 10vh;
   display: flex;
   justify-content: center;
 }
