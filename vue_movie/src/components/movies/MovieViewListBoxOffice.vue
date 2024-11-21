@@ -108,7 +108,7 @@ onMounted(() => {
 
 .movie-slider {
   display: flex;
-  gap: 20px;
+  gap: 40px;  /* 20px에서 40px로 증가 */
   padding: 20px 20px;
 }
 
@@ -121,6 +121,7 @@ onMounted(() => {
   cursor: pointer;
   transition: transform 0.3s ease;
   padding-right: 60px;
+  margin: 10px;  /* 새로 추가 */
 }
 
 .movie-card:hover {

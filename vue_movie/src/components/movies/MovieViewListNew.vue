@@ -1,67 +1,120 @@
 <template>
   <div class="container">
-    <!-- 메인화면 날씨 플레이리스트 -->
-    
     <div class="slider-container">
-      <h2>날씨별 영화 플레이리스트</h2>
-      <button class="slide-button prev" @click="slideLeft">
-        <span class="arrow">❮</span>
-      </button>
+      <h2>장르별 개봉 예정 영화</h2>
+      
+      <div v-if="movieStore.isLoading" class="loading">
+        <div class="loading-spinner"></div>
+        영화 정보를 불러오는 중...
+      </div>
+      
+      <div v-else-if="movieStore.error" class="error">
+        {{ movieStore.error }}
+      </div>
+      
+      <template v-else>
+        <button class="slide-button prev" @click="slideLeft">
+          <span class="arrow">❮</span>
+        </button>
 
-      <div class="slider-wrapper" ref="sliderWrapper">
-        <div class="playlist-slider">
-          <div 
-            v-for="(weatherType, index) in weatherTypes" 
-            :key="index"
-            class="weather-card"
-            @click="openModal(weatherType)"
-          >
-            <img 
-              v-if="movieStore.weatherMovies[weatherType.key]?.movies[0]"
-              :src="movieStore.weatherMovies[weatherType.key].movies[0].poster"
-              :alt="weatherType.name"
-              class="card-image"
+        <div class="slider-wrapper" ref="sliderWrapper">
+          <div class="movie-slider">
+            <div 
+              v-for="(category, index) in categories" 
+              :key="index"
+              class="movie-card"
             >
-            <div class="card-info">
-              <h2>{{ weatherType.name }}</h2>
-              <p>{{ movieStore.weatherMovies[weatherType.key]?.message }}</p>
+              <div class="image-container">
+                <img 
+                  v-if="getFirstMovie(category.key)?.poster"
+                  :src="getFirstMovie(category.key).poster"
+                  :alt="getFirstMovie(category.key).title"
+                  class="card-image"
+                  @error="handleImageError"
+                >
+                <div v-else class="no-poster">
+                  <span>이미지 없음</span>
+                </div>
+              </div>
+              
+              <div class="card-info">
+                <h2>{{ category.name }}</h2>
+                <div v-if="getFirstMovie(category.key)" class="movie-details">
+                  <p class="movie-title">{{ getFirstMovie(category.key).title }}</p>
+                  <p class="release-date">
+                    {{ formatDate(getFirstMovie(category.key).release_date) }}
+                  </p>
+                </div>
+              </div>
             </div>
           </div>
         </div>
-      </div>
 
-      <button class="slide-button next" @click="slideRight">
-        <span class="arrow">❯</span>
-      </button>
+        <button class="slide-button next" @click="slideRight">
+          <span class="arrow">❯</span>
+        </button>
+      </template>
     </div>
   </div>
 </template>
 
 <script setup>
-import { onMounted, ref, computed } from 'vue'
+import { onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { useMovieStore } from '@/stores/movie'
 
 const router = useRouter()
 const movieStore = useMovieStore()
 const sliderWrapper = ref(null)
-const movieSliderRef = ref(null)
-const selectedWeather = ref(null)
 
-
-const weatherTypes = [
-  { key: 'clear', name: '맑음' },
-  { key: 'clouds', name: '흐림' },
-  { key: 'rain', name: '비' },
-  { key: 'snow', name: '눈' },
-  { key: 'drizzle', name: '이슬비' },
-  { key: 'thunderstorm', name: '천둥번개' }
+const categories = [
+  { key: 'comedy', name: '코미디' },
+  { key: 'romance', name: '로맨스' },
+  { key: 'action', name: '액션' },
+  { key: 'documentary', name: '다큐멘터리' },
+  { key: 'music', name: '음악' },
+  { key: 'drama', name: '드라마' },
+  { key: 'thriller', name: '스릴러/공포' },
+  { key: 'fantasy', name: '판타지/SF' },
+  { key: 'war', name: '전쟁/역사' },
+  { key: 'animation', name: '애니메이션' }
 ]
+
+const getFirstMovie = (category) => {
+  switch(category) {
+    case 'thriller':
+      return movieStore.thrillerMovies[0] || null
+    case 'fantasy':
+      return movieStore.fantasyMovies[0] || null
+    case 'war':
+      return movieStore.warMovies[0] || null
+    case 'animation':
+      return movieStore.animationMovies[0] || null
+    default:
+      return movieStore.genreMovies[category]?.[0] || null
+  }
+}
+
+const handleImageError = (event) => {
+  event.target.style.display = 'none'
+  event.target.parentElement.classList.add('no-poster')
+  event.target.parentElement.innerHTML = '<span>이미지 없음</span>'
+}
+
+const formatDate = (dateString) => {
+  if (!dateString) return ''
+  const date = new Date(dateString)
+  return date.toLocaleDateString('ko-KR', {
+    year: 'numeric',
+    month: 'long',
+    day: 'numeric'
+  })
+}
 
 const slideLeft = () => {
   if (sliderWrapper.value) {
     sliderWrapper.value.scrollBy({
-      left: -320, // 카드 width + gap
+      left: -320,
       behavior: 'smooth'
     })
   }
@@ -70,19 +123,46 @@ const slideLeft = () => {
 const slideRight = () => {
   if (sliderWrapper.value) {
     sliderWrapper.value.scrollBy({
-      left: 320, // 카드 width + gap
+      left: 320,
       behavior: 'smooth'
     })
   }
 }
 
-
-onMounted(async () => {
-  await movieStore.fetchWeatherMovies()
+onMounted(() => {
+  movieStore.fetchAllMovies()
 })
 </script>
 
+
 <style scoped>
+.loading {
+  text-align: center;
+  padding: 2rem;
+  color: #666;
+}
+
+.loading-spinner {
+  width: 40px;
+  height: 40px;
+  margin: 0 auto 1rem;
+  border: 3px solid #f3f3f3;
+  border-top: 3px solid #3498db;
+  border-radius: 50%;
+  animation: spin 1s linear infinite;
+}
+
+@keyframes spin {
+  0% { transform: rotate(0deg); }
+  100% { transform: rotate(360deg); }
+}
+
+.error {
+  text-align: center;
+  padding: 2rem;
+  color: #dc2626;
+}
+
 .container {
   padding: 20px;
   max-width: 100%;
@@ -91,7 +171,7 @@ onMounted(async () => {
 
 .slider-container {
   position: relative;
-  padding: 0 40px; /* 버튼 공간 확보 */
+  padding: 0 40px;
 }
 
 .slider-wrapper {
@@ -101,13 +181,13 @@ onMounted(async () => {
   scroll-behavior: smooth;
 }
 
-.playlist-slider {
+.movie-slider {
   display: flex;
   gap: 20px;
   width: fit-content;
 }
 
-.weather-card {
+.movie-card {
   flex: 0 0 300px;
   position: relative;
   border-radius: 10px;
@@ -116,10 +196,17 @@ onMounted(async () => {
   height: 400px;
   box-shadow: 0 4px 6px rgba(0, 0, 0, 0.1);
   transition: transform 0.3s ease;
+  background-color: #1a1a1a;
 }
 
-.weather-card:hover {
+.movie-card:hover {
   transform: translateY(-5px);
+}
+
+.image-container {
+  width: 100%;
+  height: 100%;
+  background-color: #1a1a1a;
 }
 
 .card-image {
@@ -128,28 +215,41 @@ onMounted(async () => {
   object-fit: cover;
 }
 
+.no-poster {
+  width: 100%;
+  height: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #666;
+  font-size: 1.2rem;
+}
+
 .card-info {
   position: absolute;
   bottom: 0;
   left: 0;
   right: 0;
   padding: 20px;
-  background: linear-gradient(transparent, rgba(0,0,0,0.8));
+  background: linear-gradient(transparent, rgba(0,0,0,0.9));
   color: white;
 }
 
-.card-info h2 {
-  margin: 0 0 10px 0;
-  font-size: 1.5rem;
-}
-
-.card-info p {
-  margin: 0;
+.movie-title {
   font-size: 1rem;
+  margin: 0 0 4px 0;
   opacity: 0.9;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
-/* 슬라이드 버튼 스타일 */
+.release-date {
+  font-size: 0.85rem;
+  margin: 0;
+  opacity: 0.7;
+}
+
 .slide-button {
   position: absolute;
   top: 50%;
@@ -164,11 +264,6 @@ onMounted(async () => {
   align-items: center;
   justify-content: center;
   z-index: 10;
-  transition: all 0.3s ease;
-}
-
-.slide-button:hover {
-  background: rgba(255, 255, 255, 0.9);
 }
 
 .prev {
@@ -180,17 +275,7 @@ onMounted(async () => {
 }
 
 .arrow {
-  font-size: 20px;
+  font-size: 1.5rem;
   color: #333;
-}
-
-/* 스크롤바 숨기기 */
-.slider-wrapper::-webkit-scrollbar {
-  display: none;
-}
-
-.slider-wrapper {
-  -ms-overflow-style: none;  /* IE and Edge */
-  scrollbar-width: none;  /* Firefox */
 }
 </style>

@@ -1,7 +1,6 @@
 <template>
   <div class="container">
     <!-- 메인화면 날씨 플레이리스트 -->
-    
     <div class="slider-container">
       <h2>날씨별 영화 플레이리스트</h2>
       <button class="slide-button prev" @click="slideLeft">
@@ -35,54 +34,31 @@
       </button>
     </div>
 
-    <!-- 원형 슬라이드 모달 -->
-    <div v-if="selectedWeather" class="modal" @click.self="closeModal">
-      <div class="modal-content">
-        <button class="modal-close" @click="closeModal">×</button>
-        
-        <div class="slider-container">
-          <TransitionGroup name="carousel">
-            <div
-              v-for="(movie, index) in movieStore.weatherMovies[selectedWeather.key]?.movies"
-              :key="movie.id"
-              :class="['slide', `slide-${index + 1}`]"
-            >
-              <div class="circular-slide">
-                <img :src="movie.poster" :alt="movie.title">
-                <div class="wave-overlay"></div>
-                <div class="content">
-                  <h2 class="title">{{ movie.title }}</h2>
-                  <div class="rating">★ {{ movie.rating }}</div>
-                  <p class="overview">{{ movie.overview }}</p>
-                </div>
-              </div>
-            </div>
-          </TransitionGroup>
-        </div>
-
-        <div class="controls">
-          <p @click="prevMovieSlide" class="control-btn">⟵</p>
-          <button @click="prevMovieSlide" class="control-btn">PREV</button>
-          <p class="control-text">Scroll to see more</p>
-          <button @click="nextMovieSlide" class="control-btn">NEXT</button>
-          <p @click="nextMovieSlide" class="control-btn">⟶</p>
-        </div>
-      </div>
+    <!-- 모달 컴포넌트 -->
+    <Teleport to="body">
+    <div 
+      v-if="selectedWeather" 
+      class="modal-backdrop"
+      @click="closeModal"
+    >
+    <MovieViewListWeatherModal
+  :selected-weather="selectedWeather"
+  :movies="currentMovies"
+  @close="closeModal"
+/>
     </div>
+  </Teleport>
   </div>
 </template>
 
 <script setup>
 import { onMounted, ref, computed } from 'vue'
-import { useRouter } from 'vue-router'
 import { useMovieStore } from '@/stores/movie'
+import MovieViewListWeatherModal from './MovieViewListWeatherModal.vue';
 
-const router = useRouter()
 const movieStore = useMovieStore()
 const sliderWrapper = ref(null)
-const movieSliderRef = ref(null)
 const selectedWeather = ref(null)
-
 
 const weatherTypes = [
   { key: 'clear', name: '맑음' },
@@ -90,13 +66,15 @@ const weatherTypes = [
   { key: 'rain', name: '비' },
   { key: 'snow', name: '눈' },
   { key: 'drizzle', name: '이슬비' },
-  { key: 'thunderstorm', name: '천둥번개' }
+  { key: 'thunderstorm', name: '천둥번개' },
+  { key: 'mist', name: '안개' },
+  { key: 'dust', name: '미세먼지' }
 ]
 
 const slideLeft = () => {
   if (sliderWrapper.value) {
     sliderWrapper.value.scrollBy({
-      left: -320, // 카드 width + gap
+      left: -320,
       behavior: 'smooth'
     })
   }
@@ -105,34 +83,16 @@ const slideLeft = () => {
 const slideRight = () => {
   if (sliderWrapper.value) {
     sliderWrapper.value.scrollBy({
-      left: 320, // 카드 width + gap
+      left: 320,
       behavior: 'smooth'
     })
   }
 }
 
-// 현재 선택된 날씨의 영화 목록을 computed로 관리
 const currentMovies = computed(() => {
   if (!selectedWeather.value) return []
   return movieStore.weatherMovies[selectedWeather.value.key]?.movies || []
 })
-
-// 모달 내 영화 슬라이더 컨트롤
-const nextMovieSlide = () => {
-  if (selectedWeather.value && currentMovies.value.length > 0) {
-    const movies = currentMovies.value
-    const first = movies[0]
-    currentMovies.value = [...movies.slice(1), first]
-  }
-}
-
-const prevMovieSlide = () => {
-  if (selectedWeather.value && currentMovies.value.length > 0) {
-    const movies = currentMovies.value
-    const last = movies[movies.length - 1]
-    currentMovies.value = [last, ...movies.slice(0, -1)]
-  }
-}
 
 const openModal = (weather) => {
   selectedWeather.value = weather
@@ -261,8 +221,8 @@ onMounted(async () => {
   scrollbar-width: none;  /* Firefox */
 }
 
-/* 모달 관련 스타일 추가 */
-.modal {
+/* 모달 관련 스타일 */
+.modal-backdrop {
   position: fixed;
   top: 0;
   left: 0;
@@ -273,127 +233,5 @@ onMounted(async () => {
   justify-content: center;
   align-items: center;
   z-index: 1000;
-}
-
-.modal-content {
-  width: 100%;
-  height: 100%;
-  display: flex;
-  flex-direction: column;
-  justify-content: center;
-  position: relative;
-}
-
-.modal-close {
-  position: absolute;
-  top: 20px;
-  right: 20px;
-  background: none;
-  border: none;
-  color: white;
-  font-size: 30px;
-  cursor: pointer;
-  z-index: 1001;
-}
-
-/* 원형 슬라이드 스타일 (이전 코드에서 가져온 스타일) */
-.movie-slider-container {
-  position: relative;
-  width: 100%;
-  height: 80vh;
-  display: flex;
-  justify-content: center;
-  align-items: center;
-}
-
-.movie-slider {
-  position: absolute;
-  width: min(80vh, 50vw);
-  height: min(80vh, 50vw);
-  transition: all 1.2s cubic-bezier(0.4, 0, 0.2, 1);
-}
-
-.movie-slider::-webkit-scrollbar {
-  display: none;
-}
-
-.movie-slide {
-  flex: 0 0 350px;
-  scroll-snap-align: start;
-  background: #f5f5f5;
-  border-radius: 10px;
-  overflow: hidden;
-  transition: transform 0.3s ease;
-}
-
-.movie-slide:hover {
-  transform: scale(1.02);
-}
-
-.movie-slide img {
-  width: 100%;
-  height: 400px;
-  object-fit: cover;
-}
-
-.movie-info {
-  padding: 15px;
-}
-
-.movie-info h3 {
-  margin: 0 0 10px 0;
-  font-size: 18px;
-}
-
-.rating {
-  color: gold;
-  margin-bottom: 5px;
-}
-
-.release-date {
-  color: #666;
-  font-size: 14px;
-  margin-bottom: 10px;
-}
-
-.overview {
-  font-size: 14px;
-  line-height: 1.4;
-  display: -webkit-box;
-  -webkit-line-clamp: 3;
-  -webkit-box-orient: vertical;
-  overflow: hidden;
-}
-
-.movie-slide-button {
-  position: absolute;
-  top: 50%;
-  transform: translateY(-50%);
-  background: rgba(0, 0, 0, 0.5);
-  color: white;
-  border: none;
-  width: 40px;
-  height: 40px;
-  border-radius: 50%;
-  cursor: pointer;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  font-size: 20px;
-  z-index: 2;
-}
-
-.movie-slide-button.prev {
-  left: 0;
-}
-
-.movie-slide-button.next {
-  right: 0;
-}
-
-.weather-message {
-  text-align: center;
-  color: #666;
-  margin: 10px 0 20px;
 }
 </style>

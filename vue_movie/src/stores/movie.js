@@ -12,19 +12,23 @@ export const useMovieStore = defineStore('movie', () => {
     rain: null,
     snow: null,
     drizzle: null,
-    thunderstorm: null
+    thunderstorm: null,
+    mist: null,
+    dust: null,
   })
 
   // 날씨별 영화 데이터 가져오기
   const fetchWeatherMovies = async () => {
     try {
-      const [clear, clouds, rain, snow, drizzle, thunderstorm] = await Promise.all([
-        axios.get(`${API_URL}/api/v1/clear_weather_movies/`),
-        axios.get(`${API_URL}/api/v1/clouds_weather_movies/`),
-        axios.get(`${API_URL}/api/v1/rain_weather_movies/`),
-        axios.get(`${API_URL}/api/v1/snow_weather_movies/`),
-        axios.get(`${API_URL}/api/v1/drizzle_weather_movies/`),
-        axios.get(`${API_URL}/api/v1/thunderstorm_weather_movies/`)
+      const [clear, clouds, rain, snow, drizzle, thunderstorm, mist, dust] = await Promise.all([
+        axios.get(`${API_URL}/api/v1/movies/weather/clear/`),
+        axios.get(`${API_URL}/api/v1/movies/weather/clouds/`),
+        axios.get(`${API_URL}/api/v1/movies/weather/rain/`),
+        axios.get(`${API_URL}/api/v1/movies/weather/snow/`),
+        axios.get(`${API_URL}/api/v1/movies/weather/drizzle/`),
+        axios.get(`${API_URL}/api/v1/movies/weather/thunderstorm/`),
+        axios.get(`${API_URL}/api/v1/movies/weather/mist/`),
+        axios.get(`${API_URL}/api/v1/movies/weather/dust/`),
       ])
 
       weatherMovies.value = {
@@ -33,7 +37,9 @@ export const useMovieStore = defineStore('movie', () => {
         rain: rain.data,
         snow: snow.data,
         drizzle: drizzle.data,
-        thunderstorm: thunderstorm.data
+        thunderstorm: thunderstorm.data,
+        mist: mist.data,
+        dust: dust.data
       }
     } catch (error) {
       console.error('영화 데이터 로딩 실패:', error)
@@ -75,6 +81,110 @@ export const useMovieStore = defineStore('movie', () => {
     }
   }
 
+  // 개봉 예정 영화 장르별로 가져오기
+  const genreMovies = ref({
+    comedy: [],
+    romance: [],
+    action: [],
+    documentary: [],
+    music: [],
+    drama: []
+  })
+  
+  const thrillerMovies = ref([])
+  const fantasyMovies = ref([])
+  const warMovies = ref([])
+  const animationMovies = ref([])
+
+  // 장르별 영화 가져오기
+  const fetchGenreMovies = (genre) => {
+    isLoading.value = true
+    return axios.get(`${API_URL}/api/v1/new_movies/${genre}/`)
+    .then((response) => {
+      if (genreMovies.value && genre in genreMovies.value) {
+        genreMovies.value[genre] = response.data
+      }
+    })
+    .catch((err) => {
+      console.error(`${genre} Genre Movies Error:`, err)
+      error.value = `${genre} 장르 영화를 불러오는데 실패했습니다.`
+    })
+    .finally(() => {
+      isLoading.value = false
+    })
+}
+
+  // 스릴러 계열 영화 가져오기
+  const fetchThrillerMovies = () => {
+    return axios.get(`${API_URL}/api/v1/new_thriller_movies/`)
+      .then((response) => {
+        thrillerMovies.value= response.data
+      })
+      .catch((err) => {
+        console.error('Thriller Movies Error:', err)
+        error.value = '스릴러 영화 목록을 불러오는데 실패했습니다.'
+      })
+  }
+
+  // 판타지/SF 영화 가져오기
+  const fetchFantasyMovies = () => {
+    return axios.get(`${API_URL}/api/v1/new_fantasy_movies/`)
+      .then((response) => {
+        fantasyMovies.value = response.data
+      })
+      .catch((err) => {
+        console.error('Fantasy Movies Error:', err)
+        error.value = '판타지/SF 영화 목록을 불러오는데 실패했습니다.'
+      })
+  }
+
+  // 전쟁/역사 영화 가져오기
+  const fetchWarMovies = () => {
+      return axios.get(`${API_URL}/api/v1/new_war_movies/`)
+      .then((response) => {
+        warMovies.value = response.data
+      })
+      .catch((err) => {
+        console.error('War Movies Error:', err)
+        error.value = '전쟁/역사 영화 목록을 불러오는데 실패했습니다.'
+      })
+  }
+
+  // 애니메이션/모험 영화 가져오기
+  const fetchAnimationMovies = () => {
+      return axios.get(`${API_URL}/api/v1/new_animation_movies/`)
+      .then((response) => {
+        animationMovies.value = response.data
+      })
+      .catch((err) => {
+        console.error('Animation Movies Error:', err)
+        error.value = '애니메이션/모험 영화 목록을 불러오는데 실패했습니다.'
+      })
+  }
+
+  // 모든 카테고리 영화 가져오기
+  const fetchAllMovies = () => {
+    isLoading.value = true
+    error.value = null
+
+    const genres = ['comedy', 'romance', 'action', 'documentary', 'music', 'drama']
+    
+    const promises = [
+      ...genres.map(genre => fetchGenreMovies(genre)),
+      fetchThrillerMovies(),
+      fetchFantasyMovies(),
+      fetchWarMovies(),
+      fetchAnimationMovies()
+    ]
+
+    return Promise.all(promises)
+      .finally(() => {
+        isLoading.value = false
+      })
+  }
+
+  
+
   return { boxOfficeMovies, 
     isLoading, 
     error, 
@@ -83,5 +193,16 @@ export const useMovieStore = defineStore('movie', () => {
     fetchWeatherMovies, 
     shortMovies,
     fetchShortMovies,
+    genreMovies,
+    thrillerMovies,
+    fantasyMovies,
+    warMovies,
+    animationMovies,
+    fetchGenreMovies,
+    fetchThrillerMovies,
+    fetchFantasyMovies,
+    fetchWarMovies,
+    fetchAnimationMovies,
+    fetchAllMovies,
     API_URL }
   }, {persist: true})
