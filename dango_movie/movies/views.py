@@ -1,8 +1,8 @@
 from rest_framework.response import Response
 from rest_framework import status
 from datetime import datetime, timedelta
-from .models import Movie, Review, Comment, Genre
-from .serializers import ReviewSerializer, ReviewWithCommentsSerializer, CommentSerializer, ReviewSerializer
+from .models import Movie, Review, Comment, Genre, Actor
+from .serializers import ReviewSerializer, ReviewWithCommentsSerializer, CommentSerializer, ReviewSerializer, MovieSerializer, ActorSerializer
 
 # permission Decorators
 from rest_framework.decorators import permission_classes, api_view
@@ -139,7 +139,7 @@ def daily_boxoffice(request):
 
     return Response(movie_data)
 
-# 박스오피스 디테일
+# 박스오피스 디테일(영화진흥위원회 API사용)
 @api_view(["GET"])
 def boxoffice_detail(request, movie_id):
     # 어제 날짜 구하기 (YYYYMMDD 형식)
@@ -258,8 +258,6 @@ def boxoffice_detail(request, movie_id):
         })
 
     return Response(movie_info)
-
-
 
 # 장르 리스트
 @api_view(["GET"])
@@ -452,6 +450,666 @@ def short_movies(request):
         "movies": short_movies
     })
 
+
+
+
+
+# 신작 리스트
+@api_view(['GET'])
+def new_movies(request):
+    # 날짜 설정 (한달 전 ~ 한달 후)
+    today = datetime.now()
+    one_month_ago = (today - timedelta(days=30)).strftime("%Y-%m-%d")
+    one_month_later = today.strftime("%Y-%m-%d")
+    
+    # TMDB API 호출
+    url = "https://api.themoviedb.org/3/discover/movie"
+    params = {
+        'api_key': TMDB_API_KEY,
+        'language': 'ko-KR',
+        'region': 'KR',
+        'release_date.gte': one_month_ago,
+        'release_date.lte': one_month_later,
+        'sort_by': 'release_date.desc',
+    }
+    
+    response = requests.get(url, params=params)
+    data = response.json()
+    
+    movies = []
+    for movie in data.get('results', []):
+        if movie.get('release_date'):  # 개봉일이 있는 영화만 포함
+            movies.append({
+                'id': movie.get('id'),
+                'title': movie.get('title'),
+                'release_date': movie.get('release_date'),
+                'overview': movie.get('overview', '줄거리 정보가 없습니다.'),
+                'poster': f"https://image.tmdb.org/t/p/w500{movie.get('poster_path')}" if movie.get('poster_path') else None,
+                'status': '상영중'
+            })
+    
+    return Response(movies)
+
+GENRE_IDS = {
+    'comedy': 35,
+    'romance': 10749,
+    'action': 28,
+    'documentary': 99,
+    'music': 10402,
+    'drama': 18
+}
+# 단일 장르 개봉 예정 영화
+@api_view(['GET'])
+def new_movies_by_genre(request, genre):
+    """
+    특정 장르의 개봉 예정 영화 목록을 조회하는 API
+    
+    Args:
+        request: HTTP 요청 객체
+        genre: 영화 장르 (comedy, romance, action, documentary, music, drama)
+    
+    Returns:
+        Response: 영화 목록 데이터
+    """
+    if genre not in GENRE_IDS:
+        return Response({'error': '지원하지 않는 장르입니다.'}, status=400)
+    
+    # 날짜 설정 (한달 전 ~ 3달 후)
+    today = datetime.now()
+    one_month_ago = today.strftime("%Y-%m-%d")
+    one_month_later = (today + timedelta(days=90)).strftime("%Y-%m-%d")
+    
+    # TMDB API 호출
+    url = "https://api.themoviedb.org/3/discover/movie"
+    params = {
+        'api_key': TMDB_API_KEY,
+        'language': 'ko-KR',
+        'region': 'KR',
+        'release_date.gte': one_month_ago,
+        'release_date.lte': one_month_later,
+        'sort_by': 'release_date.desc',
+        'with_genres': GENRE_IDS[genre]
+    }
+    
+    response = requests.get(url, params=params)
+    data = response.json()
+    
+    movies = []
+    for movie in data.get('results', []):
+        if movie.get('release_date'):  # 개봉일이 있는 영화만 포함
+            movies.append({
+                'id': movie.get('id'),
+                'title': movie.get('title'),
+                'release_date': movie.get('release_date'),
+                'overview': movie.get('overview', '줄거리 정보가 없습니다.'),
+                'poster': f"https://image.tmdb.org/t/p/w500{movie.get('poster_path')}" if movie.get('poster_path') else None,
+                'status': '개봉 예정' 
+            })
+    
+    return Response(movies)
+
+# 개봉 예정 영화(공포,미스테리,스릴러,범죄)
+@api_view(['GET'])
+def new_thriller_movies(request):
+    # 날짜 설정 (한달 전 ~ 3개월 후)
+    today = datetime.now()
+    one_month_ago = today.strftime("%Y-%m-%d")
+    one_month_later = (today + timedelta(days=90)).strftime("%Y-%m-%d")
+    
+    # 장르 ID 매핑
+    genre_ids = {
+        'horror': 27,      # 공포
+        'mystery': 9648,   # 미스테리
+        'thriller': 53,    # 스릴러
+        'crime': 80        # 범죄
+    }
+    
+    all_movies = []
+    
+    # 각 장르별로 API 호출
+    for genre_name, genre_id in genre_ids.items():
+        url = "https://api.themoviedb.org/3/discover/movie"
+        params = {
+            'api_key': TMDB_API_KEY,
+            'language': 'ko-KR',
+            'region': 'KR',
+            'release_date.gte': one_month_ago,
+            'release_date.lte': one_month_later,
+            'sort_by': 'release_date.desc',
+            'with_genres': genre_id,
+        }
+        
+        response = requests.get(url, params=params)
+        data = response.json()
+        
+        for movie in data.get('results', []):
+            if movie.get('release_date'):  # 개봉일이 있는 영화만 포함
+                # 중복 체크를 위한 영화 ID 확인
+                movie_id = movie.get('id')
+                
+                # 이미 추가된 영화인지 확인
+                if not any(existing_movie.get('id') == movie_id for existing_movie in all_movies):
+                    movie_info = {
+                        'id': movie_id,
+                        'title': movie.get('title'),
+                        'release_date': movie.get('release_date'),
+                        'overview': movie.get('overview', '줄거리 정보가 없습니다.'),
+                        'poster': f"https://image.tmdb.org/t/p/w500{movie.get('poster_path')}" if movie.get('poster_path') else None,
+                        'status': '개봉 예정',
+                        'genres': [genre_name]  # 장르 정보 추가
+                    }
+                    all_movies.append(movie_info)
+                else:
+                    # 이미 존재하는 영화의 장르 정보 업데이트
+                    for existing_movie in all_movies:
+                        if existing_movie.get('id') == movie_id:
+                            if genre_name not in existing_movie['genres']:
+                                existing_movie['genres'].append(genre_name)
+    
+    # 개봉일 기준으로 정렬
+    all_movies.sort(key=lambda x: x['release_date'], reverse=True)
+    
+    return Response(all_movies)
+
+# 개봉 예정 영화(판타지,SF)
+@api_view(['GET'])
+def new_fantasy_movies(request):
+    # 날짜 설정 (한달 전 ~ 3개월 후)
+    today = datetime.now()
+    one_month_ago = today.strftime("%Y-%m-%d")
+    one_month_later = (today + timedelta(days=90)).strftime("%Y-%m-%d")
+    
+    # 장르 ID 매핑
+    genre_ids = {
+        'fantasy': 14,          # 판타지
+        'science_fiction': 878, # SF
+    }
+    
+    all_movies = []
+    
+    # 각 장르별로 API 호출
+    for genre_name, genre_id in genre_ids.items():
+        url = "https://api.themoviedb.org/3/discover/movie"
+        params = {
+            'api_key': TMDB_API_KEY,
+            'language': 'ko-KR',
+            'region': 'KR',
+            'release_date.gte': one_month_ago,
+            'release_date.lte': one_month_later,
+            'sort_by': 'release_date.desc',
+            'with_genres': genre_id,
+        }
+        
+        response = requests.get(url, params=params)
+        data = response.json()
+        
+        for movie in data.get('results', []):
+            if movie.get('release_date'):  # 개봉일이 있는 영화만 포함
+                # 중복 체크를 위한 영화 ID 확인
+                movie_id = movie.get('id')
+                
+                # 이미 추가된 영화인지 확인
+                if not any(existing_movie.get('id') == movie_id for existing_movie in all_movies):
+                    movie_info = {
+                        'id': movie_id,
+                        'title': movie.get('title'),
+                        'release_date': movie.get('release_date'),
+                        'overview': movie.get('overview', '줄거리 정보가 없습니다.'),
+                        'poster': f"https://image.tmdb.org/t/p/w500{movie.get('poster_path')}" if movie.get('poster_path') else None,
+                        'status': '개봉 예정',
+                        'genres': [genre_name]  # 장르 정보 추가
+                    }
+                    all_movies.append(movie_info)
+                else:
+                    # 이미 존재하는 영화의 장르 정보 업데이트
+                    for existing_movie in all_movies:
+                        if existing_movie.get('id') == movie_id:
+                            if genre_name not in existing_movie['genres']:
+                                existing_movie['genres'].append(genre_name)
+    
+    # 개봉일 기준으로 정렬
+    all_movies.sort(key=lambda x: x['release_date'], reverse=True)
+    
+    return Response(all_movies)
+
+# 개봉 예정 영화(전쟁, 역사)
+@api_view(['GET'])
+def new_war_movies(request):
+    # 날짜 설정 (한달 전 ~ 3개월 후)
+    today = datetime.now()
+    one_month_ago = today.strftime("%Y-%m-%d")
+    one_month_later = (today + timedelta(days=90)).strftime("%Y-%m-%d")
+    
+    # 장르 ID 매핑
+    genre_ids = {
+        'war': 10752,   # 전쟁
+        'history': 36,  # 역사
+    }
+    
+    all_movies = []
+    
+    # 각 장르별로 API 호출
+    for genre_name, genre_id in genre_ids.items():
+        url = "https://api.themoviedb.org/3/discover/movie"
+        params = {
+            'api_key': TMDB_API_KEY,
+            'language': 'ko-KR',
+            'region': 'KR',
+            'release_date.gte': one_month_ago,
+            'release_date.lte': one_month_later,
+            'sort_by': 'release_date.desc',
+            'with_genres': genre_id,
+        }
+        
+        response = requests.get(url, params=params)
+        data = response.json()
+        
+        for movie in data.get('results', []):
+            if movie.get('release_date'):  # 개봉일이 있는 영화만 포함
+                # 중복 체크를 위한 영화 ID 확인
+                movie_id = movie.get('id')
+                
+                # 이미 추가된 영화인지 확인
+                if not any(existing_movie.get('id') == movie_id for existing_movie in all_movies):
+                    movie_info = {
+                        'id': movie_id,
+                        'title': movie.get('title'),
+                        'release_date': movie.get('release_date'),
+                        'overview': movie.get('overview', '줄거리 정보가 없습니다.'),
+                        'poster': f"https://image.tmdb.org/t/p/w500{movie.get('poster_path')}" if movie.get('poster_path') else None,
+                        'status': '개봉 예정',
+                        'genres': [genre_name]  # 장르 정보 추가
+                    }
+                    all_movies.append(movie_info)
+                else:
+                    # 이미 존재하는 영화의 장르 정보 업데이트
+                    for existing_movie in all_movies:
+                        if existing_movie.get('id') == movie_id:
+                            if genre_name not in existing_movie['genres']:
+                                existing_movie['genres'].append(genre_name)
+    
+    # 개봉일 기준으로 정렬
+    all_movies.sort(key=lambda x: x['release_date'], reverse=True)
+    
+    return Response(all_movies)
+
+# 개봉 예정 영화(애니메이션, 모험)
+@api_view(['GET'])
+def new_animation_movies(request):
+    # 날짜 설정 (한달 전 ~ 3개월 후)
+    today = datetime.now()
+    one_month_ago = today.strftime("%Y-%m-%d")
+    one_month_later = (today + timedelta(days=90)).strftime("%Y-%m-%d")
+    
+    # 장르 ID 매핑
+    genre_ids = {
+        'animation': 16,    # 애니메이션
+        'adventure': 12,    # 모험
+    }
+    
+    all_movies = []
+    
+    # 각 장르별로 API 호출
+    for genre_name, genre_id in genre_ids.items():
+        url = "https://api.themoviedb.org/3/discover/movie"
+        params = {
+            'api_key': TMDB_API_KEY,
+            'language': 'ko-KR',
+            'region': 'KR',
+            'release_date.gte': one_month_ago,
+            'release_date.lte': one_month_later,
+            'sort_by': 'release_date.desc',
+            'with_genres': genre_id,
+        }
+        
+        response = requests.get(url, params=params)
+        data = response.json()
+        
+        for movie in data.get('results', []):
+            if movie.get('release_date'):  # 개봉일이 있는 영화만 포함
+                # 중복 체크를 위한 영화 ID 확인
+                movie_id = movie.get('id')
+                
+                # 이미 추가된 영화인지 확인
+                if not any(existing_movie.get('id') == movie_id for existing_movie in all_movies):
+                    movie_info = {
+                        'id': movie_id,
+                        'title': movie.get('title'),
+                        'release_date': movie.get('release_date'),
+                        'overview': movie.get('overview', '줄거리 정보가 없습니다.'),
+                        'poster': f"https://image.tmdb.org/t/p/w500{movie.get('poster_path')}" if movie.get('poster_path') else None,
+                        'status': '개봉 예정',
+                        'genres': [genre_name]  # 장르 정보 추가
+                    }
+                    all_movies.append(movie_info)
+                else:
+                    # 이미 존재하는 영화의 장르 정보 업데이트
+                    for existing_movie in all_movies:
+                        if existing_movie.get('id') == movie_id:
+                            if genre_name not in existing_movie['genres']:
+                                existing_movie['genres'].append(genre_name)
+    
+    # 개봉일 기준으로 정렬
+    all_movies.sort(key=lambda x: x['release_date'], reverse=True)
+    
+    return Response(all_movies)
+
+
+
+
+# 날씨별 장르 매핑 (TMDB 장르 ID 사용)
+WEATHER_GENRES = {
+    'Clear': [35, 12],     # 맑음 → 코미디, 모험
+    'Clouds': [9648, 80],  # 흐림 → 미스터리, 범죄
+    'Rain': [10749, 18],   # 비 → 로맨스, 드라마
+    'Snow': [14, 878],     # 눈 → 판타지, SF
+    'default': [28, 35]    # 기본 → 액션, 코미디
+}
+# Thunderstorm: [27, 53] 천둥 → 공포, 스릴러
+# Drizzle: [10402, 10770] 이슬비 → 음악, TV영화
+
+# 오늘 날씨 영화 추천
+@api_view(['GET'])
+def daily_weather_movies(request):
+    try:
+        # 1. 서울 날씨 가져오기
+        weather_url = f"http://api.openweathermap.org/data/2.5/weather?q=Seoul&appid={WEATHER_API_KEY}&units=metric"
+        weather = requests.get(weather_url).json()
+        
+        # 현재 날씨 상태
+        weather_condition = weather['weather'][0]['main']
+        temp = weather['main']['temp']
+        
+        # 2. 날씨에 맞는 장르 선택
+        genres = WEATHER_GENRES.get(weather_condition, WEATHER_GENRES['default'])
+        
+        # 3. TMDB에서 영화 가져오기
+        movies_url = f"https://api.themoviedb.org/3/discover/movie"
+        params = {
+            'api_key': TMDB_API_KEY,
+            'language': 'ko-KR',
+            'with_genres': ','.join(map(str, genres)),
+            'sort_by': 'popularity.desc',
+        }
+        
+        movies_response = requests.get(movies_url, params=params).json()
+        
+        # 상위 6개 영화 중 랜덤으로 4개 선택
+        selected_movies = random.sample(movies_response['results'][:6], min(4, len(movies_response['results'])))
+        
+        # 4. 결과 데이터 구성
+        movies = [{
+            'id':movie.get('id'),
+            'title': movie['title'],
+            'poster': f"https://image.tmdb.org/t/p/w500{movie['poster_path']}" if movie['poster_path'] else None,
+            'overview': movie.get('overview', '줄거리 정보가 없습니다.'),
+            'rating': round(movie['vote_average'], 1),
+            'release_date': movie['release_date']
+        } for movie in selected_movies]
+        
+        # 날씨별 메시지
+        weather_messages = {
+            'Clear': '맑은 날엔 신나는 영화 어떠세요?',
+            'Clouds': '흐린 날엔 미스터리 영화가 딱이에요!',
+            'Rain': '비 오는 날엔 로맨틱한 영화 추천드려요~',
+            'Snow': '눈 오는 날엔 판타지 영화가 어울려요!',
+            'default': '오늘은 이런 영화 어떠세요?'
+        }
+        
+        return Response({
+            'weather': {
+                'condition': weather_condition,
+                'temperature': f'{temp}°C'
+            },
+            'message': weather_messages.get(weather_condition, weather_messages['default']),
+            'movies': movies
+        })
+        
+    except Exception as e:
+        return Response({
+            'error': '영화 추천을 가져오는 중 문제가 발생했습니다.',
+            'detail': str(e)
+        }, status=500)
+
+# 날씨별 영화(장르)추천
+@api_view(['GET'])
+def weather_movies(request, weather):
+    try:
+        # 날씨별 장르와 메시지 설정
+        weather_settings = {
+            'clear': {
+                'condition': 'Clear',
+                'genres': [35, 12],  # 코미디, 모험
+                'messages': [
+                    "화창한 날씨, 기분 좋은 영화와 함께하세요!",
+                    "맑은 하늘처럼 상쾌한 영화를 준비했어요",
+                    "좋은 날씨에 어울리는 신나는 영화 어떠세요?",
+                    "햇살 가득한 오늘, 기분 좋은 영화와 함께해요"
+                ]
+            },
+            'clouds': {
+                'condition': 'Clouds',
+                'genres': [9648, 80],  # 미스터리, 범죄
+                'messages': [
+                    "흐린 날씨엔 집에서 영화 한 편 어떠세요?",
+                    "조용히 영화를 감상하기 좋은 날이에요",
+                    "흐린 하늘 아래, 특별한 영화와 함께해요",
+                    "오늘같이 흐린 날에는 이런 영화가 딱이에요"
+                ]
+            },
+            'rain': {
+                'condition': 'Rain',
+                'genres': [10749, 18],  # 로맨스, 드라마
+                'messages': [
+                    "비 오는 날엔 감성적인 영화가 어울려요",
+                    "빗소리와 함께 영화 한 편 어떠세요?",
+                    "우산을 접고 편안하게 영화를 감상해보세요",
+                    "비 오는 날에 딱 맞는 영화를 준비했어요"
+                ]
+            },
+            'snow': {
+                'condition': 'Snow',
+                'genres': [14, 878],  # 판타지, SF
+                'messages': [
+                    "눈 내리는 날엔 따뜻한 담요와 함께 영화 한 편 어떠세요?",
+                    "하얀 눈이 내리는 날, 특별한 영화와 함께해요",
+                    "창 밖은 새하얀 눈세상, 오늘은 영화 감상하기 좋은 날이에요",
+                    "로맨틱한 눈 오는 날, 당신을 위한 영화를 준비했어요"
+                ]
+            },
+            'drizzle': {
+                'condition': 'Drizzle',
+                'genres': [10402],  # 음악
+                'messages': [
+                    "보슬보슬 이슬비가 내리는 날, 음악 영화 한 편 어떠세요?",
+                    "부드럽게 내리는 이슬비처럼 음악 영화를 준비했어요",
+                    "이슬비 내리는 오늘, 특별한 영화와 함께해요",
+                    "가랑비가 내리는 날엔 이런 영화가 딱이에요"
+                ]
+            },
+            'thunderstorm': {
+                'condition': 'Thunderstorm',
+                'genres': [27, 53],  # 공포, 스릴러
+                'messages': [
+                    "천둥번개가 치는 날엔 긴장감 넘치는 영화 한 편 어떠세요?",
+                    "스릴 넘치는 날씨, 그에 어울리는 영화를 준비했어요",
+                    "전기가 나가기 전에 빨리 시작해보세요!",
+                    "흥미진진한 영화로 천둥소리를 잊어보세요"
+                ]
+            },
+            'mist': {
+                'condition': 'Mist',
+                'genres': [36, 99],  # 역사, 다큐멘터리
+                'messages': [
+                    "안개 낀 날엔 차분히 역사 다큐멘터리 한 편 어떠세요?",
+                    "안개처럼 몽환적인 분위기, 깊이 있는 영화와 함께해요",
+                    "흐릿한 시야처럼 과거로의 여행을 떠나보세요",
+                    "안개 자욱한 날, 새로운 시각을 열어줄 영화를 준비했어요"
+                ]
+            },
+            'dust': {
+                'condition': 'Dust',
+                'genres': [37, 28],  # 서부, 액션
+                'messages': [
+                    "미세먼지 많은 날, 실내에서 역동적인 영화 한 편 어떠세요?",
+                    "답답한 하늘, 시원한 액션 영화로 스트레스를 날려보세요",
+                    "황사 가득한 날엔 서부 영화와 함께 모험을 떠나보세요",
+                    "실내에서 즐기는 박진감 넘치는 영화로 기분 전환해요"
+                ]
+            }
+        }
+
+        # 날씨 설정 가져오기
+        weather_setting = weather_settings.get(weather.lower())
+        if not weather_setting:
+            return Response({'error': '지원하지 않는 날씨입니다.'}, status=400)
+
+        # TMDB API 호출
+        movies_url = "https://api.themoviedb.org/3/discover/movie"
+        params = {
+            'api_key': settings.TMDB_API_KEY,
+            'language': 'ko-KR',
+            'with_genres': ','.join(map(str, weather_setting['genres'])),
+            'sort_by': 'popularity.desc',
+            'vote_average.gte': 7.0
+        }
+
+        movies_response = requests.get(movies_url, params=params).json()
+        
+        # 영화 선택 및 데이터 구성
+        selected_movies = random.sample(movies_response['results'][:8], min(4, len(movies_response['results'])))
+        movies = [{
+            'id': movie.get('id'),
+            'title': movie['title'],
+            'poster': f"https://image.tmdb.org/t/p/w500{movie['poster_path']}" if movie['poster_path'] else None,
+            'overview': movie.get('overview', '줄거리 정보가 없습니다.'),
+            'rating': round(movie['vote_average'], 1),
+            'release_date': movie['release_date']
+        } for movie in selected_movies]
+
+        return Response({
+            'weather': {
+                'condition': weather_setting['condition']
+            },
+            'message': random.choice(weather_setting['messages']),
+            'movies': movies
+        })
+
+    except Exception as e:
+        return Response({
+            'error': '영화 추천을 가져오는 중 문제가 발생했습니다.',
+            'detail': str(e)
+        }, status=500)
+    
+
+
+
+
+# 배우 전체 리스트
+@api_view(['GET'])
+def actors(request):
+    """인기 배우 목록 조회"""
+    api_key = TMDB_API_KEY
+    page = request.GET.get('page', 1)
+    
+    url = f'https://api.themoviedb.org/3/person/popular?api_key={api_key}&language=ko-KR&page={page}'
+    
+    try:
+        response = requests.get(url)
+        data = response.json()
+        
+        actors = []
+        for actor_data in data['results']:
+            actor, created = Actor.objects.get_or_create(
+                actor_id=actor_data['id'],
+                defaults={
+                    'name': actor_data['name'],
+                    'profile_path': actor_data.get('profile_path'),
+                }
+            )
+            
+            serializer = ActorSerializer(actor, context={'request': request})
+            actors.append(serializer.data)
+            
+        return Response({
+            'actors': actors,
+            'page': data['page'],
+            'total_pages': data['total_pages']
+        })
+    except:
+        return Response({'error': '배우 목록을 불러오는데 실패했습니다.'}, status=400)
+
+#  배우 출연작
+@api_view(['GET'])
+def actor_movies(request, actor_id):
+    api_key = TMDB_API_KEY
+    
+    try:
+        # 배우 기본 정보
+        actor = get_object_or_404(Actor, actor_id=actor_id)
+        serializer = ActorSerializer(actor, context={'request': request})
+        
+        # 출연작 정보 가져오기
+        movies_url = f'https://api.themoviedb.org/3/person/{actor_id}/movie_credits?api_key={api_key}&language=ko-KR'
+        response = requests.get(movies_url)
+        data = response.json()
+        
+        # 출연작 정보 처리
+        movies = []
+        for movie in data.get('cast', []):
+            if movie.get('release_date'):  # 개봉일이 있는 영화만
+                movies.append({
+                    'movie_id': movie['id'],
+                    'title': movie['title'],
+                    'poster_path': movie.get('poster_path'),
+                    'release_date': movie.get('release_date'),
+                    'character': movie.get('character', ''),
+                    'vote_average': movie.get('vote_average', 0)
+                })
+        
+        # 개봉일 기준 정렬
+        movies.sort(key=lambda x: x['release_date'], reverse=True)
+        
+        return Response({
+            'actor': serializer.data,
+            'movies': movies
+        })
+    except:
+        return Response({'error': '출연작 정보를 불러오는데 실패했습니다.'}, status=400)
+
+# 배우 좋아요 기능
+@api_view(['POST'])
+@permission_classes([IsAuthenticated])
+def toggle_like_actor(request, actor_id):
+    actor = get_object_or_404(Actor, actor_id=actor_id)
+
+    if request.user in actor.like_users.all():
+        actor.like_users.remove(request.user)
+        is_liked = False
+    else:
+        actor.like_users.add(request.user)
+        is_liked = True
+
+    return Response({
+        "is_liked": is_liked,
+    })
+
+# 유저가 좋아요한 배우 리스트
+@api_view(['GET'])
+@permission_classes([IsAuthenticated])
+def liked_actors(request):
+    actors = Actor.objects.filter(likes=request.user)
+    serializer = ActorSerializer(actors, many=True)
+    
+    return Response({
+        "count": len(actors),
+        "actors": serializer.data
+    })
+
+
+
+
+
 # 영화 디테일
 @api_view(["GET"])
 def movie_detail(request, movie_id):
@@ -525,496 +1183,34 @@ def movie_detail(request, movie_id):
     
     return Response(movie_info)
 
+# 영화 좋아요 기능
+@api_view(['POST'])
+@permission_classes([IsAuthenticated])
+def toggle_like_movie(request, movie_id):
+    movie = get_object_or_404(Movie, movie_id=movie_id)
 
-
-# 좋아요 토글
-@api_view(["POST"])
-def toggle_like(request, movie_id):
-    if not request.user.is_authenticated:
-        return Response({"error": "로그인이 필요합니다."}, status=401)
-
-    movie = get_object_or_404(Movie, tmdb_id=movie_id)
-
-    if request.user in movie.liked_by.all():
-        movie.liked_by.remove(request.user)
-        message = "좋아요가 취소되었습니다."
+    if request.user in movie.like_users.all():
+        movie.like_users.remove(request.user)
+        is_liked = False
     else:
-        movie.liked_by.add(request.user)
-        message = "좋아요가 추가되었습니다."
+        movie.like_users.add(request.user)
+        is_liked = True
 
-    return Response({"message": message})
+    return Response({
+        "is_liked": is_liked,
+    })
 
-# 좋아요 한 영화
-@api_view(["GET"])
+# 유저가 좋아요한 영화 리스트
+@api_view(['GET'])
+@permission_classes([IsAuthenticated])
 def liked_movies(request):
-    """사용자가 좋아요한 영화 목록"""
-    if not request.user.is_authenticated:
-        return Response({"error": "로그인이 필요합니다."}, status=401)
-
-    movies = Movie.objects.filter(liked_by=request.user).values(
-        "tmdb_id", "title", "poster_path", "release_date", "vote_average"
-    )
-
-    return Response({"count": len(movies), "movies": movies})
-
-# 신작 리스트
-@api_view(['GET'])
-def new_movies(request):
-    # 날짜 설정 (한달 전 ~ 한달 후)
-    today = datetime.now()
-    one_month_ago = (today - timedelta(days=30)).strftime("%Y-%m-%d")
-    one_month_later = (today + timedelta(days=30)).strftime("%Y-%m-%d")
+    movies = Movie.objects.filter(like_users=request.user)
+    serializer = MovieSerializer(movies, many=True)
     
-    # TMDB API 호출
-    url = "https://api.themoviedb.org/3/discover/movie"
-    params = {
-        'api_key': TMDB_API_KEY,
-        'language': 'ko-KR',
-        'region': 'KR',
-        'release_date.gte': one_month_ago,
-        'release_date.lte': one_month_later,
-        'sort_by': 'release_date.desc',
-    }
-    
-    response = requests.get(url, params=params)
-    data = response.json()
-    
-    movies = []
-    for movie in data.get('results', []):
-        if movie.get('release_date'):  # 개봉일이 있는 영화만 포함
-            movies.append({
-                'title': movie.get('title'),
-                'release_date': movie.get('release_date'),
-                'overview': movie.get('overview', '줄거리 정보가 없습니다.'),
-                'poster': f"https://image.tmdb.org/t/p/w500{movie.get('poster_path')}" if movie.get('poster_path') else None,
-                'status': '개봉 예정' if datetime.strptime(movie['release_date'], '%Y-%m-%d') > today else '상영중'
-            })
-    
-    return Response(movies)
-
-
-
-
-
-
-
-# 날씨별 장르 매핑 (TMDB 장르 ID 사용)
-WEATHER_GENRES = {
-    'Clear': [35, 12],     # 맑음 → 코미디, 모험
-    'Clouds': [9648, 80],  # 흐림 → 미스터리, 범죄
-    'Rain': [10749, 18],   # 비 → 로맨스, 드라마
-    'Snow': [14, 878],     # 눈 → 판타지, SF
-    'default': [28, 35]    # 기본 → 액션, 코미디
-}
-# Thunderstorm: [27, 53] 천둥 → 공포, 스릴러
-# Drizzle: [10402, 10770] 이슬비 → 음악, TV영화
-
-# 오늘 날씨 영화 추천
-@api_view(['GET'])
-def daily_weather_movies(request):
-    try:
-        # 1. 서울 날씨 가져오기
-        weather_url = f"http://api.openweathermap.org/data/2.5/weather?q=Seoul&appid={WEATHER_API_KEY}&units=metric"
-        weather = requests.get(weather_url).json()
-        
-        # 현재 날씨 상태
-        weather_condition = weather['weather'][0]['main']
-        temp = weather['main']['temp']
-        
-        # 2. 날씨에 맞는 장르 선택
-        genres = WEATHER_GENRES.get(weather_condition, WEATHER_GENRES['default'])
-        
-        # 3. TMDB에서 영화 가져오기
-        movies_url = f"https://api.themoviedb.org/3/discover/movie"
-        params = {
-            'api_key': TMDB_API_KEY,
-            'language': 'ko-KR',
-            'with_genres': ','.join(map(str, genres)),
-            'sort_by': 'popularity.desc',
-        }
-        
-        movies_response = requests.get(movies_url, params=params).json()
-        
-        # 상위 6개 영화 중 랜덤으로 4개 선택
-        selected_movies = random.sample(movies_response['results'][:6], min(4, len(movies_response['results'])))
-        
-        # 4. 결과 데이터 구성
-        movies = [{
-            'title': movie['title'],
-            'poster': f"https://image.tmdb.org/t/p/w500{movie['poster_path']}" if movie['poster_path'] else None,
-            'overview': movie.get('overview', '줄거리 정보가 없습니다.'),
-            'rating': round(movie['vote_average'], 1),
-            'release_date': movie['release_date']
-        } for movie in selected_movies]
-        
-        # 날씨별 메시지
-        weather_messages = {
-            'Clear': '맑은 날엔 신나는 영화 어떠세요?',
-            'Clouds': '흐린 날엔 미스터리 영화가 딱이에요!',
-            'Rain': '비 오는 날엔 로맨틱한 영화 추천드려요~',
-            'Snow': '눈 오는 날엔 판타지 영화가 어울려요!',
-            'default': '오늘은 이런 영화 어떠세요?'
-        }
-        
-        return Response({
-            'weather': {
-                'condition': weather_condition,
-                'temperature': f'{temp}°C'
-            },
-            'message': weather_messages.get(weather_condition, weather_messages['default']),
-            'movies': movies
-        })
-        
-    except Exception as e:
-        return Response({
-            'error': '영화 추천을 가져오는 중 문제가 발생했습니다.',
-            'detail': str(e)
-        }, status=500)
-
-# 맑음 날씨 영화 추천
-@api_view(['GET'])
-def clear_weather_movies(request):
-    try:
-        # 1. 맑은 날씨 설정 (API 호출 없이 고정)
-        weather_condition = 'Clear'
-        
-        # 2. 맑은 날씨에 어울리는 장르 설정
-        # 맑음 → 코미디, 모험
-        genres = [35, 12]
-        
-        # 3. TMDB에서 영화 가져오기
-        movies_url = f"https://api.themoviedb.org/3/discover/movie"
-        params = {
-            'api_key': TMDB_API_KEY,
-            'language': 'ko-KR',
-            'with_genres': ','.join(map(str, genres)),
-            'sort_by': 'popularity.desc',
-            'vote_average.gte': 7.0,  # 평점 7점 이상인 영화만 필터링
-        }
-        
-        movies_response = requests.get(movies_url, params=params).json()
-        
-        # 상위 8개 영화 중 랜덤으로 4개 선택 (더 많은 옵션에서 선택)
-        selected_movies = random.sample(movies_response['results'][:8], min(4, len(movies_response['results'])))
-        
-        # 4. 결과 데이터 구성
-        movies = [{
-            'title': movie['title'],
-            'poster': f"https://image.tmdb.org/t/p/w500{movie['poster_path']}" if movie['poster_path'] else None,
-            'overview': movie.get('overview', '줄거리 정보가 없습니다.'),
-            'rating': round(movie['vote_average'], 1),
-            'release_date': movie['release_date']
-        } for movie in selected_movies]
-        
-        # 맑은 날씨용 추천 메시지 목록
-        clear_weather_messages = [
-            "화창한 날씨, 기분 좋은 영화와 함께하세요!",
-            "맑은 하늘처럼 상쾌한 영화를 준비했어요",
-            "좋은 날씨에 어울리는 신나는 영화 어떠세요?",
-            "햇살 가득한 오늘, 기분 좋은 영화와 함께해요"
-        ]
-        
-        return Response({
-            'weather': {
-                'condition': weather_condition,
-            },
-            'message': random.choice(clear_weather_messages),
-            'movies': movies
-        })
-        
-    except Exception as e:
-        return Response({
-            'error': '영화 추천을 가져오는 중 문제가 발생했습니다.',
-            'detail': str(e)
-        }, status=500)
-
-# 흐림 날씨 영화 추천 
-@api_view(['GET'])
-def clouds_weather_movies(request):
-    try:
-        # 1. 맑은 날씨 설정 (API 호출 없이 고정)
-        weather_condition = 'Clouds'
-        
-        # 2. 맑은 날씨에 어울리는 장르 설정
-        # 흐림 → 미스터리, 범죄
-        genres = [9648, 80]
-        
-        # 3. TMDB에서 영화 가져오기
-        movies_url = f"https://api.themoviedb.org/3/discover/movie"
-        params = {
-            'api_key': TMDB_API_KEY,
-            'language': 'ko-KR',
-            'with_genres': ','.join(map(str, genres)),
-            'sort_by': 'popularity.desc',
-            'vote_average.gte': 7.0,  # 평점 7점 이상인 영화만 필터링
-        }
-        
-        movies_response = requests.get(movies_url, params=params).json()
-        
-        # 상위 8개 영화 중 랜덤으로 4개 선택 (더 많은 옵션에서 선택)
-        selected_movies = random.sample(movies_response['results'][:8], min(4, len(movies_response['results'])))
-        
-        # 4. 결과 데이터 구성
-        movies = [{
-            'title': movie['title'],
-            'poster': f"https://image.tmdb.org/t/p/w500{movie['poster_path']}" if movie['poster_path'] else None,
-            'overview': movie.get('overview', '줄거리 정보가 없습니다.'),
-            'rating': round(movie['vote_average'], 1),
-            'release_date': movie['release_date']
-        } for movie in selected_movies]
-        
-        # 흐린 날씨용 추천 메시지 목록
-        clouds_weather_messages = [
-            "흐린 날씨엔 집에서 영화 한 편 어떠세요?",
-            "조용히 영화를 감상하기 좋은 날이에요",
-            "흐린 하늘 아래, 특별한 영화와 함께해요",
-            "오늘같이 흐린 날에는 이런 영화가 딱이에요"
-        ]
-        
-        return Response({
-            'weather': {
-                'condition': weather_condition,
-            },
-            'message': random.choice(clouds_weather_messages),
-            'movies': movies
-        })
-        
-    except Exception as e:
-        return Response({
-            'error': '영화 추천을 가져오는 중 문제가 발생했습니다.',
-            'detail': str(e)
-        }, status=500)
-
-# 비 날씨 영화 추천
-@api_view(['GET'])
-def rain_weather_movies(request):
-    try:
-        # 1. 맑은 날씨 설정 (API 호출 없이 고정)
-        weather_condition = 'Clouds'
-        
-        # 2. 맑은 날씨에 어울리는 장르 설정
-        # 비 → 로맨스, 드라마
-        genres = [10749, 18]
-        
-        # 3. TMDB에서 영화 가져오기
-        movies_url = f"https://api.themoviedb.org/3/discover/movie"
-        params = {
-            'api_key': TMDB_API_KEY,
-            'language': 'ko-KR',
-            'with_genres': ','.join(map(str, genres)),
-            'sort_by': 'popularity.desc',
-            'vote_average.gte': 7.0,  # 평점 7점 이상인 영화만 필터링
-        }
-        
-        movies_response = requests.get(movies_url, params=params).json()
-        
-        # 상위 8개 영화 중 랜덤으로 4개 선택 (더 많은 옵션에서 선택)
-        selected_movies = random.sample(movies_response['results'][:8], min(4, len(movies_response['results'])))
-        
-        # 4. 결과 데이터 구성
-        movies = [{
-            'title': movie['title'],
-            'poster': f"https://image.tmdb.org/t/p/w500{movie['poster_path']}" if movie['poster_path'] else None,
-            'overview': movie.get('overview', '줄거리 정보가 없습니다.'),
-            'rating': round(movie['vote_average'], 1),
-            'release_date': movie['release_date']
-        } for movie in selected_movies]
-        
-        # 흐린 날씨용 추천 메시지 목록
-        rain_weather_messages = [
-            "비 오는 날엔 감성적인 영화가 어울려요",
-            "빗소리와 함께 영화 한 편 어떠세요?",
-            "우산을 접고 편안하게 영화를 감상해보세요",
-            "비 오는 날에 딱 맞는 영화를 준비했어요"
-        ]
-        
-        return Response({
-            'weather': {
-                'condition': weather_condition,
-            },
-            'message': random.choice(rain_weather_messages),
-            'movies': movies
-        })
-        
-    except Exception as e:
-        return Response({
-            'error': '영화 추천을 가져오는 중 문제가 발생했습니다.',
-            'detail': str(e)
-        }, status=500)
-
-# 눈 날씨 영화 추천
-@api_view(['GET'])
-def snow_weather_movies(request):
-    try:
-        # 1. 맑은 날씨 설정 (API 호출 없이 고정)
-        weather_condition = 'Clouds'
-        
-        # 2. 맑은 날씨에 어울리는 장르 설정
-        # 눈 → 판타지, SF
-        genres = [14, 878]
-        
-        # 3. TMDB에서 영화 가져오기
-        movies_url = f"https://api.themoviedb.org/3/discover/movie"
-        params = {
-            'api_key': TMDB_API_KEY,
-            'language': 'ko-KR',
-            'with_genres': ','.join(map(str, genres)),
-            'sort_by': 'popularity.desc',
-            'vote_average.gte': 7.0,  # 평점 7점 이상인 영화만 필터링
-        }
-        
-        movies_response = requests.get(movies_url, params=params).json()
-        
-        # 상위 8개 영화 중 랜덤으로 4개 선택 (더 많은 옵션에서 선택)
-        selected_movies = random.sample(movies_response['results'][:8], min(4, len(movies_response['results'])))
-        
-        # 4. 결과 데이터 구성
-        movies = [{
-            'title': movie['title'],
-            'poster': f"https://image.tmdb.org/t/p/w500{movie['poster_path']}" if movie['poster_path'] else None,
-            'overview': movie.get('overview', '줄거리 정보가 없습니다.'),
-            'rating': round(movie['vote_average'], 1),
-            'release_date': movie['release_date']
-        } for movie in selected_movies]
-        
-        # 흐린 날씨용 추천 메시지 목록
-        snow_weather_messages = [
-            "눈 내리는 날엔 따뜻한 담요와 함께 영화 한 편 어떠세요?",
-            "하얀 눈이 내리는 날, 특별한 영화와 함께해요",
-            "창 밖은 새하얀 눈세상, 오늘은 영화 감상하기 좋은 날이에요",
-            "로맨틱한 눈 오는 날, 당신을 위한 영화를 준비했어요"
-        ]
-        
-        return Response({
-            'weather': {
-                'condition': weather_condition,
-            },
-            'message': random.choice(snow_weather_messages),
-            'movies': movies
-        })
-        
-    except Exception as e:
-        return Response({
-            'error': '영화 추천을 가져오는 중 문제가 발생했습니다.',
-            'detail': str(e)
-        }, status=500)
-
-# 이슬비 날씨 영화 추천
-@api_view(['GET'])
-def drizzle_weather_movies(request):
-    try:
-        # 1. 이슬비 날씨 설정 
-        weather_condition = 'Drizzle'
-        
-        # 2. 이슬비 날씨에 어울리는 장르 설정
-        # 이슬비 → 음악
-        genres = [10402]
-        
-        # 3. TMDB에서 영화 가져오기
-        movies_url = f"https://api.themoviedb.org/3/discover/movie"
-        params = {
-            'api_key': TMDB_API_KEY,
-            'language': 'ko-KR',
-            'with_genres': ','.join(map(str, genres)),
-            'sort_by': 'popularity.desc',
-            'vote_average.gte': 7.0,  # 평점 7점 이상인 영화만 필터링
-        }
-        
-        movies_response = requests.get(movies_url, params=params).json()
-        
-        # 상위 8개 영화 중 랜덤으로 4개 선택
-        selected_movies = random.sample(movies_response['results'][:8], min(4, len(movies_response['results'])))
-        
-        # 4. 결과 데이터 구성
-        movies = [{
-            'title': movie['title'],
-            'poster': f"https://image.tmdb.org/t/p/w500{movie['poster_path']}" if movie['poster_path'] else None,
-            'overview': movie.get('overview', '줄거리 정보가 없습니다.'),
-            'rating': round(movie['vote_average'], 1),
-            'release_date': movie['release_date']
-        } for movie in selected_movies]
-        
-        # 이슬비 날씨용 추천 메시지 목록
-        drizzle_weather_messages = [
-            "보슬보슬 이슬비가 내리는 날, 음악 영화 한 편 어떠세요?",
-            "부드럽게 내리는 이슬비처럼 음악 영화를 준비했어요",
-            "이슬비 내리는 오늘, 특별한 영화와 함께해요",
-            "가랑비가 내리는 날엔 이런 영화가 딱이에요"
-        ]
-        
-        return Response({
-            'weather': {
-                'condition': weather_condition
-            },
-            'message': random.choice(drizzle_weather_messages),
-            'movies': movies
-        })
-        
-    except Exception as e:
-        return Response({
-            'error': '영화 추천을 가져오는 중 문제가 발생했습니다.',
-            'detail': str(e)
-        }, status=500)
-
-# 천둥 날씨 영화 추천
-@api_view(['GET'])
-def thunderstorm_weather_movies(request):
-    try:
-        # 1. 이슬비 날씨 설정 
-        weather_condition = 'Drizzle'
-        
-        # 2. 이슬비 날씨에 어울리는 장르 설정
-        # 천둥 → 공포, 스릴러
-        genres = [27, 53]
-        
-        # 3. TMDB에서 영화 가져오기
-        movies_url = f"https://api.themoviedb.org/3/discover/movie"
-        params = {
-            'api_key': TMDB_API_KEY,
-            'language': 'ko-KR',
-            'with_genres': ','.join(map(str, genres)),
-            'sort_by': 'popularity.desc',
-            'vote_average.gte': 7.0,  # 평점 7점 이상인 영화만 필터링
-        }
-        
-        movies_response = requests.get(movies_url, params=params).json()
-        
-        # 상위 8개 영화 중 랜덤으로 4개 선택
-        selected_movies = random.sample(movies_response['results'][:8], min(4, len(movies_response['results'])))
-        
-        # 4. 결과 데이터 구성
-        movies = [{
-            'title': movie['title'],
-            'poster': f"https://image.tmdb.org/t/p/w500{movie['poster_path']}" if movie['poster_path'] else None,
-            'overview': movie.get('overview', '줄거리 정보가 없습니다.'),
-            'rating': round(movie['vote_average'], 1),
-            'release_date': movie['release_date']
-        } for movie in selected_movies]
-        
-
-        # 천둥번개 날씨용 추천 메시지 목록
-        thunderstorm_weather_messages = [
-        "천둥번개가 치는 날엔 긴장감 넘치는 영화 한 편 어떠세요?",
-        "스릴 넘치는 날씨, 그에 어울리는 영화를 준비했어요",
-        "전기가 나가기 전에 빨리 시작해보세요!",
-        "흥미진진한 영화로 천둥소리를 잊어보세요"
-        ]
-        
-        return Response({
-            'weather': {
-                'condition': weather_condition
-            },
-            'message': random.choice(thunderstorm_weather_messages),
-            'movies': movies
-        })
-        
-    except Exception as e:
-        return Response({
-            'error': '영화 추천을 가져오는 중 문제가 발생했습니다.',
-            'detail': str(e)
-        }, status=500)
-
-
+    return Response({
+        "count": len(movies),
+        "movies": serializer.data
+    })
 
 
 

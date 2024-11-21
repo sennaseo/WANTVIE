@@ -8,25 +8,35 @@ urlpatterns = [
 
     # 플레이 리스트
     path("short/", views.short_movies, name="short_movies"),
-
     path("recommend/", views.recommend_movies, name="recommend_movies"),
 
-    path("new_movies/", views.new_movies, name="new_movies"),
-    path("movies/<int:movie_id>/", views.movie_detail),
+
+    # 배우 리스트
+    path("actors/", views.actors, name="actors"),
+    path("actors/<int:actor_id>/", views.actor_movies, name="actor_movies"),
+    path("actors/<int:actor_id>/like/", views.toggle_like_actor, name="toggle_like_actor"),
+    path('actors/liked/', views.liked_actors, name='liked_actors'),
+
+    # 영화 상세 페이지
+    path("movies/<int:movie_id>/", views.movie_detail, name="movie_detail"),
+    path("movies/<int:movie_id>/like/", views.toggle_like_movie, name="toggle_like_movie"),
+    path('movies/liked/', views.liked_movies, name='liked_movies'),
+
 
     # 날씨 플레이 리스트
+    path("movies/weather/<str:weather>/",views.weather_movies, name="weather_movies"),
     path("daily_weather_movies/", views.daily_weather_movies, name="daily_weather_movies"),
-    path("clear_weather_movies/", views.clear_weather_movies, name="clear_weather_movies"),
-    path("clouds_weather_movies/", views.clouds_weather_movies, name="clouds_weather_movies"),
-    path("rain_weather_movies/", views.rain_weather_movies, name="rain_weather_movies"),
-    path("snow_weather_movies/", views.snow_weather_movies, name="snow_weather_movies"),
-    path("drizzle_weather_movies/", views.drizzle_weather_movies, name="drizzle_weather_movies"),
-    path("thunderstorm_weather_movies/", views.thunderstorm_weather_movies, name="thunderstorm_weather_movies"),
 
+    # 신작, 개봉 예정 영화 리스트
+    path("new_movies/", views.new_movies, name="new_movies"),
+    # 단일 장르
+    path("new_movies/<str:genre>/", views.new_movies_by_genre, name='new_movies_by_genre'),
+    # 여러 장르
+    path("new_thriller_movies/", views.new_thriller_movies, name="new_thriller_movies"),
+    path("new_fantasy_movies/", views.new_fantasy_movies, name="new_fantasy_movies"),
+    path("new_war_movies/", views.new_war_movies, name="new_war_movies"),
+    path("new_animation_movies/", views.new_animation_movies, name="new_animation_movies"),
 
-    # 좋아요
-    path("movies/<int:movie_id>/like/", views.toggle_like, name="toggle_like"),
-    path('movies/liked/', views.liked_movies, name='liked_movies'),
 
     # 장르
     path("genres/", views.genre_list, name="genre_list"),

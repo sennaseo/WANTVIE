@@ -24,6 +24,16 @@ class Movie(models.Model):
 
     def __str__(self):
         return self.title
+    
+class Actor(models.Model):
+    actor_id = models.IntegerField(unique=True)
+    name = models.CharField(max_length=200)
+    profile_path = models.CharField(max_length=200, null=True, blank=True)
+    like_users = models.ManyToManyField(settings.AUTH_USER_MODEL, related_name='liked_actors', blank=True)
+
+    def __str__(self):
+        return self.name
+
 
 
 class Review(models.Model):

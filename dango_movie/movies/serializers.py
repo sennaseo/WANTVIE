@@ -1,5 +1,5 @@
 from rest_framework import serializers
-from .models import Movie, Review, Comment
+from .models import Movie, Review, Comment, Actor
 from django.contrib.auth import get_user_model
 
 
@@ -11,10 +11,23 @@ class UserSerializer(serializers.ModelSerializer):
             "username",
         )
 
-# class MovieSerializer(serializers.ModelSerializer):
-#     class Meta:
-#         model = Movie
-#         fields = "__all__"
+class MovieSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = Movie
+        fields = ['movie_id', 'title', 'poster_path', 'release_date', 'vote_average']
+
+class ActorSerializer(serializers.ModelSerializer):
+    is_liked = serializers.SerializerMethodField()
+
+    class Meta:
+        model = Actor
+        fields = ['actor_id', 'name', 'profile_path','is_liked']
+        
+    def get_is_liked(self, obj):
+        user = self.context.get('request').user
+        if user.is_authenticated:
+            return obj.like_users.filter(id=user.id).exists()
+        return False
 
 class ReviewSerializer(serializers.ModelSerializer):
     user = UserSerializer(read_only=True)
@@ -60,7 +73,6 @@ class CommentSerializer(serializers.ModelSerializer):
             'username'
         )
         read_only_fields = ('user','review')
-
 
 
 # 댓글을 포함한 리뷰 시리얼라이저
