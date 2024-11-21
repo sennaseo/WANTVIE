@@ -35,19 +35,14 @@
     </div>
 
     <!-- 모달 컴포넌트 -->
-    <Teleport to="body">
-    <div 
-      v-if="selectedWeather" 
-      class="modal-backdrop"
-      @click="closeModal"
-    >
-    <MovieViewListWeatherModal
-  :selected-weather="selectedWeather"
-  :movies="currentMovies"
-  @close="closeModal"
-/>
-    </div>
-  </Teleport>
+    <Transition name="fade">
+      <MovieViewListWeatherModal
+      v-if="isModalOpen"
+        :movies="currentMovies"
+        :initial-index="selectedIndex"
+        @close="closeModal"
+      />
+    </Transition>
   </div>
 </template>
 
@@ -59,6 +54,9 @@ import MovieViewListWeatherModal from './MovieViewListWeatherModal.vue';
 const movieStore = useMovieStore()
 const sliderWrapper = ref(null)
 const selectedWeather = ref(null)
+const selectedIndex = ref(0)
+const selectedCard = ref(null)
+
 
 const weatherTypes = [
   { key: 'clear', name: '맑음' },
@@ -94,13 +92,17 @@ const currentMovies = computed(() => {
   return movieStore.weatherMovies[selectedWeather.value.key]?.movies || []
 })
 
-const openModal = (weather) => {
-  selectedWeather.value = weather
+const isModalOpen = ref(false)
+
+const openModal = (weatherType) => {
+  selectedWeather.value = weatherType
+  selectedIndex.value = weatherTypes.findIndex(w => w.key === weatherType.key)
+  isModalOpen.value = true
   document.body.style.overflow = 'hidden'
 }
 
 const closeModal = () => {
-  selectedWeather.value = null
+  isModalOpen.value = false
   document.body.style.overflow = 'auto'
 }
 
@@ -221,17 +223,14 @@ onMounted(async () => {
   scrollbar-width: none;  /* Firefox */
 }
 
-/* 모달 관련 스타일 */
-.modal-backdrop {
-  position: fixed;
-  top: 0;
-  left: 0;
-  right: 0;
-  bottom: 0;
-  background: rgba(0, 0, 0, 0.9);
-  display: flex;
-  justify-content: center;
-  align-items: center;
-  z-index: 1000;
+.fade-enter-active,
+.fade-leave-active {
+  transition: opacity 0.3s ease;
+}
+
+/* 부채 모달 */
+.fade-enter-from,
+.fade-leave-to {
+  opacity: 0;
 }
 </style>

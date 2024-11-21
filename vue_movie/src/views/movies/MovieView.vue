@@ -16,8 +16,8 @@ import MovieViewList from '@/components/movies/MovieViewList.vue';
 .player-container {
   position: relative;
   width: 100%;
-  height: 90vh;
-  background: #f5f5f5;
+  height: 92vh;
+  background: #111111;
   overflow: hidden;
 }
 footer{

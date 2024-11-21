@@ -6,6 +6,7 @@
         :key="item.id"
         :class="['slide', `slide-${index + 1}`]"
       >
+      <MovieViewCircleItem  v-if="index === 2" class="z-10"/>
         <div class="circular-slide">
           <img :src="item.image" :alt="item.title">
           <div class="wave-overlay"></div>
@@ -32,50 +33,52 @@
 
 <script setup>
 import { ref } from 'vue'
-import catimg from '@/assets/cat.png'
-import video from '@/assets/music-bar.mov'
-
-const videoUrl = video
+import movieimg3 from '@/assets/image 33.png'
+import movieimg2 from '@/assets/image 32.png'
+import movieimg from '@/assets/image 31.png'
+import warimg2 from '@/assets/image 30.png'
+import warimg from '@/assets/war.jpg'
+import MovieViewCircleItem from './MovieViewCircleItem.vue'
 
 
 const slides = ref([
   {
     id: 1,
-    image: catimg,
+    image: movieimg3,
     date: '20.10.2018',
-    title: 'Ari Eldjárn',
+    title: '신작리스트',
     description: 'Epic journey into dark mind of trip',
     price: '1 950'
   },
   {
     id: 2,
-    image: catimg,
+    image: movieimg2,
     date: '22.10.2018',
-    title: 'White Lies',
+    title: '배우 영화',
     description: 'Untenentiously Franz Ferdinand-styled pop',
     price: '1 850'
   },
   {
     id: 3,
-    image: catimg,
+    image: movieimg,
     date: '24.10.2018',
-    title: 'Third Artist',
+    title: 'recommend movie',
     description: 'Another amazing performance',
     price: '1 750'
   },
   {
     id: 4,
-    image: catimg,
+    image: warimg2,
     date: '26.10.2018',
-    title: 'Fourth Artist',
+    title: '오늘 날씨',
     description: 'Amazing performance',
     price: '1 650'
   },
   {
     id: 5,
-    image: catimg,
+    image: warimg,
     date: '26.10.2018',
-    title: 'Fourth Artist',
+    title: '장르 추천',
     description: 'Amazing performance',
     price: '1 650'
   },
@@ -114,12 +117,14 @@ const prevSlide = () => {
   height: 100%;
   border-radius: 50%;
   overflow: hidden;
+  border: 4px solid rgb(134, 134, 134);
+  background-color: #0e0e0e;;
 }
 
 .circular-slide img {
   width: 100%;
   height: 100%;
-  object-fit: cover;
+  object-fit: contain;
   transition: all 1.2s cubic-bezier(0.4, 0, 0.2, 1);
   transform-origin: center center;
 }
@@ -372,7 +377,7 @@ const prevSlide = () => {
 
 .controls {
   position: absolute;
-  bottom: 0px;
+  bottom: 10px;
   left: 50%;
   transform: translateX(-50%);
   display: flex;
@@ -387,6 +392,7 @@ const prevSlide = () => {
   cursor: pointer;
   font-size: 14px;
   font-weight: bold;
+  color: white;
 }
 
 .control-text{
