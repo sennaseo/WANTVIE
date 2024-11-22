@@ -5,19 +5,47 @@
     <nav class="nav-link main-nav">
       <a href="#" class="nav-link">Cinema Info</a>
       <a href="#" class="nav-link">Ticket Info</a>
-      <!-- <RouterLink class="nav-link" :to="{name: 'LogInView'}">Login</RouterLink> 
-      <RouterLink class="nav-link" :to="{name: 'SignUpView'}">Signup</RouterLink> -->
     </nav>
-    
-    <RouterLink class="nav-btn" :to="{name: 'ProfileView'}">Profile</RouterLink>
-  </header>
-  <RouterView />
-</div>
+      <!-- 로그인 상태에 따라 다른 버튼들 표시 -->
+      <div class="auth-buttons" v-if="!accountStore.isLogin">
+        <RouterLink 
+          class="nav-btn login-btn" 
+          :to="{name: 'LogInView'}"
+        >
+          Login
+        </RouterLink>
+        <RouterLink 
+          class="nav-btn signup-btn" 
+          :to="{name: 'SignUpView'}"
+        >
+          Sign Up
+        </RouterLink>
+      </div>
+      <div v-else class="auth-buttons">
+        <button 
+          @click="accountStore.logOut"
+          class="nav-btn logout-btn"
+        >
+          Logout
+        </button>
+        <RouterLink 
+          class="nav-btn" 
+          :to="{name: 'ProfileView'}"
+        >
+          Profile
+        </RouterLink>
+      </div>
+    </header>
+    <RouterView />
+  </div>
 </template>
+
 <script setup>
 import { RouterLink, RouterView } from 'vue-router'
+import { useAccountStore } from '@/stores/account'  // store import
 
-
+// account store 사용
+const accountStore = useAccountStore()
 </script>
 
 <style scoped>
@@ -64,7 +92,6 @@ header{
   font-size: 14px;
 }
 .nav-btn {
-  position: absolute;
   top: 15px;
   right: 40px;
   padding: 10px 30px;
@@ -74,9 +101,30 @@ header{
   text-decoration: none;
   font-size: 15px;
   font-weight: bold;
+  background: transparent; /* button 요소를 위해 추가 */
+  cursor: pointer; /* button 요소를 위해 추가 */
 }
 
 .nav-btn:hover{
   background-color: #c7c7c7;
+}
+
+/* 기존 스타일은 유지하고 아래 스타일만 추가 */
+.auth-buttons {
+  position: absolute;
+  right: 40px;
+  display: flex;
+  gap: 10px;
+}
+
+.login-btn, .signup-btn {
+  position: static; /* position: absolute 제거 */
+  top: auto;
+  right: auto;
+}
+
+.logout-btn:hover {
+  background-color: #c73535; /* 로그아웃 버튼은 다른 색상으로 구분 */
+  border-color: #c73535;
 }
 </style>

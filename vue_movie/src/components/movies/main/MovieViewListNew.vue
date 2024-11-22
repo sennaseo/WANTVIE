@@ -23,6 +23,7 @@
               v-for="(category, index) in categories" 
               :key="index"
               class="movie-card"
+              @click="openModal(category.key)"
             >
               <div class="image-container">
                 <img 
@@ -55,6 +56,11 @@
         </button>
       </template>
     </div>
+    <MovieViewListNewModal
+      v-if="showModal"
+      :category="selectedCategory"
+      @close="showModal = false"
+      />
   </div>
 </template>
 
@@ -62,10 +68,13 @@
 import { onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { useMovieStore } from '@/stores/movie'
+import MovieViewListNewModal from './MovieViewListNewModal.vue';
 
 const router = useRouter()
 const movieStore = useMovieStore()
 const sliderWrapper = ref(null)
+const showModal = ref(false)
+const selectedCategory = ref('')
 
 const categories = [
   { key: 'comedy', name: '코미디' },
@@ -127,6 +136,11 @@ const slideRight = () => {
       behavior: 'smooth'
     })
   }
+}
+
+const openModal = (category) => {
+  selectedCategory.value = category
+  showModal.value = true
 }
 
 onMounted(() => {

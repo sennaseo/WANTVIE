@@ -30,8 +30,8 @@ const router = createRouter({
       component: ProfileView
     },
     {
-      path: '/weather/:id',
-      name: 'WeatherDetail',
+      path: '/movies/:id',
+      name: 'MovieDetail',
       component: MovieDetailView
     }
   ],

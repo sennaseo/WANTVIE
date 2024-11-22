@@ -37,9 +37,9 @@
     <!-- 모달 컴포넌트 -->
     <Transition name="fade">
       <MovieViewListWeatherModal
-      v-if="isModalOpen"
+        v-if="isModalOpen"
         :movies="currentMovies"
-        :initial-index="selectedIndex"
+        :initial="selectedIndex"
         @close="closeModal"
       />
     </Transition>
@@ -47,10 +47,12 @@
 </template>
 
 <script setup>
-import { onMounted, ref, computed } from 'vue'
+import { onMounted, ref, computed, onUnmounted } from 'vue'
 import { useMovieStore } from '@/stores/movie'
 import MovieViewListWeatherModal from './MovieViewListWeatherModal.vue';
+import { useRouter } from 'vue-router';
 
+const router = useRouter()
 const movieStore = useMovieStore()
 const sliderWrapper = ref(null)
 const selectedWeather = ref(null)
@@ -88,10 +90,9 @@ const slideRight = () => {
 }
 
 const currentMovies = computed(() => {
-  if (!selectedWeather.value) return []
-  return movieStore.weatherMovies[selectedWeather.value.key]?.movies || []
+  if (!selectedWeather.value || !movieStore.weatherMovies[selectedWeather.value.key]) return []
+  return movieStore.weatherMovies[selectedWeather.value.key].movies || []
 })
-
 const isModalOpen = ref(false)
 
 const openModal = (weatherType) => {
@@ -105,6 +106,11 @@ const closeModal = () => {
   isModalOpen.value = false
   document.body.style.overflow = 'auto'
 }
+
+// 컴포넌트가 언마운트될 때도 처리
+onUnmounted(() => {
+  document.body.style.overflow = 'auto'
+})
 
 onMounted(async () => {
   await movieStore.fetchWeatherMovies()

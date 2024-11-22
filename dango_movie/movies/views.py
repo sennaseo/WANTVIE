@@ -898,7 +898,11 @@ def weather_movies(request, weather):
             'clouds': {'genres': [9648, 80], 'message': "흐린 날엔 미스터리와 범죄 영화!"},  # 미스터리, 범죄
             'rain': {'genres': [10749, 18], 'message': "비 오는 날엔 로맨스와 드라마!"},     # 로맨스, 드라마
             'snow': {'genres': [14, 878], 'message': "눈 오는 날엔 판타지와 SF 영화!"},      # 판타지, SF
-            'drizzle': {'genres': [10402], 'message': "이슬비에는 음악 영화!"}               # 음악
+            'drizzle': {'genres': [10402], 'message': "이슬비에는 음악 영화!"},               # 음악
+            'thunderstorm': {'genres': [27, 53], 'message': "천둥번개가 칠 땐 공포와 스릴러 영화!"}, # 공포, 스릴러
+            'mist': {'genres': [9648, 27], 'message': "안개 낀 날엔 미스터리와 공포 영화!"}, # 미스터리, 공포
+            'dust': {'genres': [28, 37], 'message': "흙먼지 날리는 날엔 액션과 서부 영화!"} # 액션, 서부
+        
         }
 
         if weather.lower() not in weather_data:

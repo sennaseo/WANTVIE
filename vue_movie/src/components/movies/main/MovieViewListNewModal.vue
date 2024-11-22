@@ -5,7 +5,7 @@
       
       <div class="modal-strip-container">
         <div 
-          v-for="(movie, index) in movies" 
+          v-for="(movie, index) in categoryMovies" 
           :key="index"
           class="modal-strip"
           :class="{ 
@@ -14,17 +14,19 @@
             'next': index === currentIndex + 1
           }"
           :style="getStripStyle(index)"
-          @click="handleStripClick(index)"
+          @click="handleStripClick(index, movie)"
         >
           <div class="strip-inner">
             <img 
               :src="movie.poster" 
               :alt="movie.title"
               loading="lazy"
+              @error="handleImageError"
             >
             <div class="movie-info" v-if="currentIndex === index">
               <h3>{{ movie.title }}</h3>
-              <p>{{ movie.overview }}</p>
+              <p class="release-date">{{ formatDate(movie.release_date) }}</p>
+              <p class="overview">{{ movie.overview }}</p>
             </div>
           </div>
         </div>
@@ -33,19 +35,19 @@
       <div class="navigation-buttons">
         <button 
           class="nav-button prev" 
-          @click="prevSlide"
+          @click.stop="prevSlide"
           :disabled="currentIndex === 0"
           v-show="currentIndex > 0"
-          aria-label="이전 이미지"
+          aria-label="이전 영화"
         >
           ‹
         </button>
         <button 
           class="nav-button next" 
-          @click="nextSlide"
-          :disabled="currentIndex === movies.length - 1"
-          v-show="currentIndex < movies.length - 1"
-          aria-label="다음 이미지"
+          @click.stop="nextSlide"
+          :disabled="currentIndex === categoryMovies.length - 1"
+          v-show="currentIndex < categoryMovies.length - 1"
+          aria-label="다음 영화"
         >
           ›
         </button>
@@ -55,13 +57,17 @@
 </template>
 
 <script setup>
-import { ref, onMounted, onUnmounted, watch } from 'vue'
+import { ref, onMounted, onUnmounted, watch, computed } from 'vue'
+import { useRouter } from 'vue-router'
+import { useMovieStore } from '@/stores/movie'
 
 const emit = defineEmits(['close'])
+const router = useRouter()
+const movieStore = useMovieStore()
 
 const props = defineProps({
-  movies: {
-    type: Array,
+  category: {
+    type: String,
     required: true
   },
   initialIndex: {
@@ -72,11 +78,44 @@ const props = defineProps({
 
 const currentIndex = ref(props.initialIndex)
 const STRIP_WIDTH = 180
-const EXPANDED_WIDTH = 500 // 펼쳐진 상태의 너비
+const EXPANDED_WIDTH = 500
+const lastClickTime = ref(0)
+const DOUBLE_CLICK_THRESHOLD = 300
+
+const categoryMovies = computed(() => {
+  switch(props.category) {
+    case 'thriller':
+      return movieStore.thrillerMovies
+    case 'fantasy':
+      return movieStore.fantasyMovies
+    case 'war':
+      return movieStore.warMovies
+    case 'animation':
+      return movieStore.animationMovies
+    default:
+      return movieStore.genreMovies[props.category] || []
+  }
+})
 
 watch(() => props.initialIndex, (newIndex) => {
   currentIndex.value = newIndex
 })
+
+const formatDate = (dateString) => {
+  if (!dateString) return ''
+  const date = new Date(dateString)
+  return date.toLocaleDateString('ko-KR', {
+    year: 'numeric',
+    month: 'long',
+    day: 'numeric'
+  })
+}
+
+const handleImageError = (event) => {
+  event.target.style.display = 'none'
+  event.target.parentElement.classList.add('no-poster')
+  event.target.parentElement.innerHTML = '<span>이미지 없음</span>'
+}
 
 const getStripStyle = (index) => {
   const position = index - currentIndex.value
@@ -86,18 +125,15 @@ const getStripStyle = (index) => {
   let scale = 1
   
   if (position === 0) {
-    // 활성화된 중앙 스트립
     width = EXPANDED_WIDTH
     opacity = 1
     scale = 1
     translateX = 0
   } else if (position < 0) {
-    // 왼쪽 스트립들
     translateX = -EXPANDED_WIDTH/2 - (Math.abs(position) - 1) * (STRIP_WIDTH + 20) - STRIP_WIDTH
     opacity = 0.4 - Math.abs(position) * 0.1
     scale = 0.95
   } else {
-    // 오른쪽 스트립들
     translateX = EXPANDED_WIDTH/2 + (position - 1) * (STRIP_WIDTH + 20) + STRIP_WIDTH
     opacity = 0.4 - Math.abs(position) * 0.1
     scale = 0.95
@@ -111,10 +147,22 @@ const getStripStyle = (index) => {
   }
 }
 
-const handleStripClick = (index) => {
+const handleStripClick = (index, movie) => {
+  const currentTime = new Date().getTime()
+  const timeDiff = currentTime - lastClickTime.value
+
   if (Math.abs(index - currentIndex.value) <= 1) {
-    currentIndex.value = index
+    if (index === currentIndex.value && timeDiff < DOUBLE_CLICK_THRESHOLD) {
+      router.push({
+        name: 'MovieDetail',
+        params: { id: String(movie.id) }
+      })
+    } else {
+      currentIndex.value = index
+    }
   }
+  
+  lastClickTime.value = currentTime
 }
 
 const prevSlide = () => {
@@ -124,7 +172,7 @@ const prevSlide = () => {
 }
 
 const nextSlide = () => {
-  if (currentIndex.value < props.movies.length - 1) {
+  if (currentIndex.value < categoryMovies.value.length - 1) {
     currentIndex.value++
   }
 }
@@ -187,13 +235,8 @@ onUnmounted(() => {
 }
 
 .modal-strip.active {
-  cursor: default;
+  cursor: pointer;
   height: 80vh;
-}
-
-.modal-strip.prev,
-.modal-strip.next {
-  z-index: 9;
 }
 
 .strip-inner {
@@ -211,7 +254,7 @@ onUnmounted(() => {
   bottom: 0;
   left: 0;
   right: 0;
-  height: 75%;  /* 그라데이션 높이 증가 */
+  height: 75%;
   background: linear-gradient(
     to bottom,
     transparent 0%,
@@ -219,13 +262,9 @@ onUnmounted(() => {
     rgba(0, 0, 0, 0.85) 60%,
     rgba(0, 0, 0, 0.95) 100%
   );
-  opacity: 1; /* opacity를 1로 변경 */
+  opacity: 1;
   transition: opacity 0.6s ease;
   pointer-events: none;
-}
-
-.modal-strip.active .strip-inner::after {
-  opacity: 1;
 }
 
 .strip-inner img {
@@ -246,12 +285,12 @@ onUnmounted(() => {
   bottom: 0;
   left: 0;
   right: 0;
-  padding: 30px;  /* 패딩 증가 */
+  padding: 30px;
   color: white;
   opacity: 0;
   transform: translateY(20px);
   transition: all 0.4s ease;
-  z-index: 2;  /* 그라데이션 위에 표시되도록 */
+  z-index: 2;
 }
 
 .modal-strip.active .movie-info {
@@ -260,22 +299,28 @@ onUnmounted(() => {
 }
 
 .movie-info h3 {
-  margin: 0 0 15px 0;  /* 마진 증가 */
+  margin: 0 0 10px 0;
   font-size: 1.5rem;
-  font-weight: 600;  /* 폰트 두께 증가 */
-  text-shadow: 0 2px 4px rgba(0, 0, 0, 0.3);  /* 텍스트 그림자 추가 */
+  font-weight: 600;
+  text-shadow: 0 2px 4px rgba(0, 0, 0, 0.3);
 }
 
-.movie-info p {
+.release-date {
+  margin: 0 0 15px 0;
+  font-size: 0.9rem;
+  opacity: 0.8;
+}
+
+.overview {
   margin: 0;
   font-size: 1rem;
-  line-height: 1.5;  /* 줄 간격 증가 */
-  opacity: 0.95;  /* 불투명도 증가 */
+  line-height: 1.5;
+  opacity: 0.95;
   display: -webkit-box;
   -webkit-line-clamp: 3;
   -webkit-box-orient: vertical;
   overflow: hidden;
-  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.3);  /* 텍스트 그림자 추가 */
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.3);
 }
 
 .close-button {
@@ -335,24 +380,39 @@ onUnmounted(() => {
   cursor: default;
 }
 
-/* 반응형 스타일 */
+.no-poster {
+  width: 100%;
+  height: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: #1a1a1a;
+  color: #666;
+  font-size: 1.2rem;
+}
+
 @media (max-width: 768px) {
   .movie-info {
-    padding: 20px;  /* 모바일에서 패딩 감소 */
+    padding: 20px;
   }
   
   .movie-info h3 {
     font-size: 1.2rem;
+    margin-bottom: 8px;
+  }
+
+  .release-date {
+    font-size: 0.8rem;
     margin-bottom: 10px;
   }
   
-  .movie-info p {
+  .overview {
     font-size: 0.9rem;
     -webkit-line-clamp: 2;
   }
   
   .strip-inner::after {
-    height: 60%;  /* 모바일에서 그라데이션 높이 조정 */
+    height: 60%;
   }
 }
 </style>

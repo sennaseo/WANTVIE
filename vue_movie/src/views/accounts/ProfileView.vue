@@ -297,7 +297,6 @@ h2 {
   display: flex;
   flex-direction: column;
   gap: 15px;
-  margin-bottom: 40px;
 }
 
 

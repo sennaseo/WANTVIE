@@ -22,9 +22,9 @@
         <div class="movie-slider">
           <div 
             v-for="movie in MovieStore.boxOfficeMovies"
-            :key="movie.movie_id"
+            :key="movie.id"
             class="movie-card"
-            @click="goToDetail(movie.movie_id)"
+            @click="goToDetail(movie.id)"
           >
             <div class="rank-badge">{{ movie.rank }}</div>
             <div class="poster-container">
@@ -76,7 +76,7 @@ const slideRight = () => {
 
 // 영화 상세 페이지로 이동
 const goToDetail = (movieId) => {
-  router.push(`/movie/${movieId}`)
+  router.push(`/movies/${movieId}`)
 }
 
 onMounted(() => {

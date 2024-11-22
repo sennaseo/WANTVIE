@@ -182,8 +182,50 @@ export const useMovieStore = defineStore('movie', () => {
         isLoading.value = false
       })
   }
+  // 영화 상세 정보를 위한 새로운 상태
+  const movieDetail = ref({
+    title: '',
+    original_title: '',
+    overview: '',
+    release_date: '',
+    runtime: 0,
+    vote_average: 0,
+    genres: [],
+    poster: null,
+    stills: [],
+    cast: []
+  })
+  // 영화 상세 정보를 가져오는 새로운 액션
+  const fetchMovieDetail = async (movieId) => {
+    isLoading.value = true
+    error.value = null
+    
+    try {
+      const response = await axios.get(`${API_URL}/api/v1/movies/${movieId}/`)
+      movieDetail.value = response.data
+    } catch (err) {
+      error.value = '영화 상세 정보를 불러오는데 실패했습니다.'
+      console.error('Movie Detail Error:', err)
+    } finally {
+      isLoading.value = false
+    }
+  }
 
-  
+  // 영화 상세 정보 초기화
+  const resetMovieDetail = () => {
+    movieDetail.value = {
+      title: '',
+      original_title: '',
+      overview: '',
+      release_date: '',
+      runtime: 0,
+      vote_average: 0,
+      genres: [],
+      poster: null,
+      stills: [],
+      cast: []
+    }
+  }
 
   return { boxOfficeMovies, 
     isLoading, 
@@ -204,5 +246,8 @@ export const useMovieStore = defineStore('movie', () => {
     fetchWarMovies,
     fetchAnimationMovies,
     fetchAllMovies,
+    movieDetail,
+    fetchMovieDetail,
+    resetMovieDetail,
     API_URL }
   }, {persist: true})

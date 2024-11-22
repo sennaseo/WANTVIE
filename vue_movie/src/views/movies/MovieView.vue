@@ -7,8 +7,8 @@
 </template>
 
 <script setup>
-import MovieViewCircle from '@/components/movies/MovieViewCircle.vue';
-import MovieViewList from '@/components/movies/MovieViewList.vue';
+import MovieViewCircle from '@/components/movies/main/MovieViewCircle.vue';
+import MovieViewList from '@/components/movies/main/MovieViewList.vue';
 
 </script>
 

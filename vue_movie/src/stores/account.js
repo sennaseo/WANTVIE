@@ -52,6 +52,22 @@ export const useAccountStore = defineStore('account', () => {
     .catch(err => console.log(err))
   }
 
+
+  const logOut = function(){
+    axios({
+      method: 'post',
+      url: `${API_URL}/accounts/logout/`,
+      headers: {
+        Authorization: `Token ${token.value}`
+      }
+    })
+    .then((res) => {
+      token.value = null
+      router.push({ name: 'MainView' })
+      console.log('로그아웃 되었습니다.')
+    })
+    .catch((err) => console.log(err))
+  }
   
-  return { isLogin, signUp, logIn, token, API_URL }
+  return { logOut, isLogin, signUp, logIn, token, API_URL }
 }, {persist: true})
