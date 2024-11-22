@@ -1,7 +1,7 @@
 from rest_framework.response import Response
 from rest_framework import status
 from datetime import datetime, timedelta
-from .models import Movie, Review, Comment, Genre, Actor
+from .models import Movie, Review, Comment, Genre, Actor, Playlist
 from .serializers import ReviewSerializer, ReviewWithCommentsSerializer, CommentSerializer, ReviewSerializer, MovieSerializer, ActorSerializer
 
 # permission Decorators
@@ -13,6 +13,7 @@ import random
 from django.conf import settings
 from dotenv import load_dotenv
 from googletrans import Translator
+from datetime import datetime
 
 # 환경변수 로드
 load_dotenv()
@@ -20,7 +21,6 @@ load_dotenv()
 TMDB_API_KEY = settings.TMDB_API_KEY
 KOBIS_API_KEY = settings.KOBIS_API_KEY
 WEATHER_API_KEY = settings.WEATHER_API_KEY
-
 TMDB_BASE_URL = "https://api.themoviedb.org/3"
 KOBIS_BASE_URL = "http://www.kobis.or.kr/kobisopenapi/webservice/rest/boxoffice/searchDailyBoxOfficeList.json"
 
@@ -47,218 +47,6 @@ def modify_title(title):
 
     return title_variations
 
-# 박스오피스
-@api_view(["GET"])
-def daily_boxoffice(request):
-    # 어제 날짜 구하기 (YYYYMMDD 형식)
-    yesterday = (datetime.now() - timedelta(days=1)).strftime("%Y%m%d")
-
-    # 영화진흥위원회 API 파라미터
-    kobis_url = KOBIS_BASE_URL
-    kobis_params = {"key": KOBIS_API_KEY, "targetDt": yesterday}
-
-    response = requests.get(kobis_url, params=kobis_params)
-    movies = response.json()["boxOfficeResult"]["dailyBoxOfficeList"]
-
-    movie_data = []
-
-    for movie in movies:
-        movie_info = {
-            "rank": movie["rank"],
-            "title": movie["movieNm"],
-        }
-
-        # 2. 영화 제목 변형
-        search_titles = modify_title(movie["movieNm"])
-
-        found = False
-        for search_title in search_titles:
-            if found:
-                break
-
-            # 3. TMDB 검색
-            tmdb_url = f"{TMDB_BASE_URL}/search/movie"
-            params = {
-                "api_key": TMDB_API_KEY,
-                "query": search_title,
-                "language": "ko-KR",
-            }
-
-            r = requests.get(tmdb_url, params=params)
-            data = r.json()
-
-            if data["results"]:
-                result = data["results"][0]  # 첫 번째 결과 사용
-                tmdb_id = result['id']
-                
-                # Movie 모델에 저장
-                movie_obj, created = Movie.objects.get_or_create(
-                    movie_id=tmdb_id,
-                    defaults={
-                        'title': movie["movieNm"],
-                        'overview': result.get('overview', ''),
-                        'poster_path': result.get('poster_path', ''),
-                        'release_date': datetime.strptime(result.get('release_date', '2024-01-01'), '%Y-%m-%d').date(),
-                        'vote_average': result.get('vote_average', 0),
-                    }
-                )
-
-                # 이미 존재하는 영화의 경우 정보 업데이트
-                if not created:
-                    movie_obj.title = movie["movieNm"]
-                    movie_obj.overview = result.get('overview', '')
-                    movie_obj.poster_path = result.get('poster_path', '')
-                    movie_obj.vote_average = result.get('vote_average', 0)
-                    movie_obj.save()
-                
-                # 장르 정보 업데이트
-                if 'genre_ids' in result:
-                    genre_objects = []
-                    for genre_id in result['genre_ids']:
-                        genre, _ = Genre.objects.get_or_create(id=genre_id)
-                        genre_objects.append(genre)
-                    movie_obj.genres.set(genre_objects)
-                
-                # 응답 데이터 구성
-                movie_info.update({
-                    "movie_id": tmdb_id,
-                    "poster": f"https://image.tmdb.org/t/p/w500{result['poster_path']}" if result.get('poster_path') else None,
-                    "overview": result.get('overview', ''),
-                    "vote_average": result.get('vote_average', 0)
-                })
-                found = True
-
-        # 검색 결과가 없는 경우
-        if not found:
-            movie_info.update({
-                "poster": None,
-                "overview": "정보를 찾을 수 없습니다.",
-            })
-
-        movie_data.append(movie_info)
-
-    return Response(movie_data)
-
-# 박스오피스 디테일(영화진흥위원회 API사용)
-@api_view(["GET"])
-def boxoffice_detail(request, movie_id):
-    # 어제 날짜 구하기 (YYYYMMDD 형식)
-    yesterday = (datetime.now() - timedelta(days=1)).strftime("%Y%m%d")
-
-    # 영화진흥위원회 API 파라미터
-    kobis_url = KOBIS_BASE_URL
-    kobis_params = {"key": KOBIS_API_KEY, "targetDt": yesterday}
-
-    response = requests.get(kobis_url, params=kobis_params)
-    movies = response.json()["boxOfficeResult"]["dailyBoxOfficeList"]
-    
-    # URL에서 받은 movie_id와 일치하는 영화 찾기
-    target_movie = None
-    for movie in movies:
-        if movie["rank"] == str(movie_id):  # rank와 movie_id 비교
-            target_movie = movie
-            break
-    
-    if not target_movie:
-        return Response({"error": "해당 영화를 찾을 수 없습니다."}, status=404)
-    
-    # 기본 영화 정보 구성
-    movie_info = {
-        "rank": target_movie["rank"],
-        "title": target_movie["movieNm"],
-        "openDate": target_movie["openDt"],
-        "audiCnt": target_movie["audiCnt"],  # 해당일 관객수
-        "audiAcc": target_movie["audiAcc"],  # 누적 관객수
-        "salesAcc": target_movie["salesAcc"],  # 누적 매출액
-        "salesShare": target_movie["salesShare"],  # 해당일 상영점유율
-    }
-
-    # TMDB에서 추가 정보 검색
-    search_titles = modify_title(target_movie["movieNm"])
-    
-    found = False
-    for search_title in search_titles:
-        if found:
-            break
-
-        # TMDB 검색
-        tmdb_url = f"{TMDB_BASE_URL}/search/movie"
-        params = {
-            "api_key": TMDB_API_KEY,
-            "query": search_title,
-            "language": "ko-KR",
-        }
-
-        r = requests.get(tmdb_url, params=params)
-        data = r.json()
-
-        if data["results"]:
-            result = data["results"][0]
-            movie_id = result["id"]
-
-            # 영화 상세 정보 가져오기
-            detail_url = f"{TMDB_BASE_URL}/movie/{movie_id}"
-            detail_params = {
-                "api_key": TMDB_API_KEY,
-                "language": "ko-KR",
-            }
-            detail_response = requests.get(detail_url, params=detail_params)
-            detail_data = detail_response.json()
-
-            # 영화 정보 추가
-            movie_info.update({
-                "poster": f"https://image.tmdb.org/t/p/w500{result['poster_path']}" if result.get('poster_path') else None,
-                "overview": result.get("overview", "줄거리 정보가 없습니다."),
-                "vote_average": round(result.get("vote_average", 0), 1),
-                "genres": [genre["name"] for genre in detail_data.get("genres", [])],
-                "runtime": detail_data.get("runtime"),
-                "original_title": detail_data.get("original_title"),
-                "release_date": detail_data.get("release_date"),
-            })
-
-            # 스틸컷 가져오기
-            stills_url = f"{TMDB_BASE_URL}/movie/{movie_id}/images"
-            stills = requests.get(stills_url, params={"api_key": TMDB_API_KEY})
-
-            if stills.status_code == 200:
-                stills_data = stills.json()
-                movie_info["stills"] = [
-                    f"https://image.tmdb.org/t/p/original{img['file_path']}"
-                    for img in stills_data.get("backdrops", [])[:5]  # 최대 5개
-                ]
-
-            # 출연진 정보 가져오기
-            credits_url = f"{TMDB_BASE_URL}/movie/{movie_id}/credits"
-            credits = requests.get(credits_url, params={"api_key": TMDB_API_KEY})
-
-            if credits.status_code == 200:
-                credits_data = credits.json()
-                movie_info["cast"] = [
-                    {
-                        "name": cast["name"],
-                        "character": cast["character"],
-                        "profile_path": f"https://image.tmdb.org/t/p/w185{cast['profile_path']}" if cast.get('profile_path') else None
-                    }
-                    for cast in credits_data.get("cast", [])[:5]  # 주요 출연진 5명
-                ]
-            found = True
-
-    # TMDB에서 검색 결과가 없는 경우
-    if not found:
-        movie_info.update({
-            "poster": None,
-            "overview": "정보를 찾을 수 없습니다.",
-            "vote_average": 0,
-            "genres": [],
-            "runtime": None,
-            "original_title": None,
-            "release_date": None,
-            "stills": [],
-            "cast": [],
-        })
-
-    return Response(movie_info)
-
 # 장르 리스트
 @api_view(["GET"])
 def genre_list(request):
@@ -280,215 +68,364 @@ def genre_list(request):
     
     return Response({"error": "장르 정보를 가져올 수 없습니다."}, status=404)
 
-# 장르 별 영화
+
+
+
+# 박스오피스
 @api_view(["GET"])
-def movies_by_genre(request, genre_id):
-    """특정 장르의 영화 목록 가져오기"""
-    url = f"{TMDB_BASE_URL}/discover/movie"
-    response = requests.get(
-        url,
-        params={
-            "api_key": TMDB_API_KEY,
-            "language": "ko-KR",
-            "with_genres": genre_id,  # 장르 ID
-            "sort_by": "popularity.desc",  # 인기도순 정렬
-            "page": request.GET.get('page', 1)  # 페이지 번호
-        }
-    )
-    
-    if response.status_code == 200:
-        data = response.json()
-        movies = []
+def daily_boxoffice(request):
+    """일간 박스오피스 영화 목록"""
+    try:
+        # 1. 박스오피스 플레이리스트 가져오기
+        playlist = Playlist.objects.filter(playlist_type='BOXOFFICE').first()
+        if not playlist:
+            playlist = Playlist.objects.create(
+                title='박스오피스',
+                playlist_type='BOXOFFICE'
+            )
+            
+        # 2. 박스오피스 데이터 가져오기 (영화진흥위원회)
+        yesterday = (datetime.now() - timedelta(days=1)).strftime("%Y%m%d")
+        kobis_response = requests.get(
+            KOBIS_BASE_URL,
+            params={
+                "key": KOBIS_API_KEY, 
+                "targetDt": yesterday
+            }
+        ).json()
         
-        for movie in data.get("results", []):
-            movies.append({
-                "id": movie["id"],
-                "title": movie["title"],
-                "poster": f"https://image.tmdb.org/t/p/w500{movie['poster_path']}" if movie.get('poster_path') else None,
-                "release_date": movie["release_date"],
-                "vote_average": round(movie.get("vote_average", 0), 1)
-            })
+        # 3. 기존 영화 제거하고 새로운 영화 추가
+        playlist.movies.clear()
+        boxoffice_movies = []
         
-        return Response({
-            "genre_id": genre_id,
-            "page": request.GET.get('page', 1),
-            "movies": movies
-        })
-    
-    return Response({"error": "영화 정보를 가져올 수 없습니다."}, status=404)
+        for movie in kobis_response["boxOfficeResult"]["dailyBoxOfficeList"]:
+            # TMDB에서 영화 검색
+            tmdb_response = requests.get(
+                f"{TMDB_BASE_URL}/search/movie",
+                params={
+                    "api_key": TMDB_API_KEY,
+                    "query": movie["movieNm"],
+                    "language": "ko-KR"
+                }
+            ).json()
+            
+            if tmdb_response.get("results"):
+                tmdb_data = tmdb_response["results"][0]
+                
+                # Movie 객체 생성/업데이트 (release_date 추가)
+                movie_obj, _ = Movie.objects.get_or_create(
+                    movie_id=tmdb_data["id"],
+                    defaults={
+                        "title": movie["movieNm"],
+                        "overview": tmdb_data.get("overview", ""),
+                        "poster_path": tmdb_data.get("poster_path"),
+                        "vote_average": tmdb_data.get("vote_average", 0),
+                        "release_date": datetime.strptime(
+                            tmdb_data.get("release_date") or "2024-01-01", 
+                            "%Y-%m-%d"
+                        ).date()
+                    }
+                )
+                
+                # 플레이리스트에 영화 추가
+                playlist.movies.add(movie_obj)
+                
+                # 응답용 데이터 추가
+                boxoffice_movies.append({
+                    "rank": movie["rank"],
+                    "title": movie_obj.title,
+                    "poster": f"https://image.tmdb.org/t/p/w500{movie_obj.poster_path}" if movie_obj.poster_path else None,
+                    "overview": movie_obj.overview,
+                    "vote_average": round(movie_obj.vote_average, 1),
+                    "release_date": movie_obj.release_date
+                })
+            
+            # TMDB에서 찾지 못한 경우
+            else:
+                boxoffice_movies.append({
+                    "rank": movie["rank"],
+                    "title": movie["movieNm"],
+                    "poster": None,
+                    "overview": "정보를 찾을 수 없습니다.",
+                    "vote_average": 0,
+                    "release_date": datetime.now().date()
+                })
+        
+        return Response(boxoffice_movies)
+            
+    except Exception as e:
+        return Response({"error": str(e)}, status=500)
 
 # 유저 추천 영화
 @api_view(["GET"])
 def recommend_movies(request):
+    """사용자 맞춤 영화 추천"""
+    # 1. 인증 확인
     if not request.user.is_authenticated:
         return Response({"error": "로그인이 필요합니다."}, status=401)
-
-    recommendations = []
-    seen_movies = set()
-
-    # 1. 선호 장르 기반 추천
-    genre_ids = request.user.preferred_genres.values_list("id", flat=True)
-    if genre_ids:
-        params = {
-            "api_key": TMDB_API_KEY,
-            "language": "ko-KR",
-            "with_genres": ",".join(genre_ids),
-            "sort_by": "popularity.desc",
-            "vote_average.gte": 7,
-        }
-
-        response = requests.get(f"{TMDB_BASE_URL}/discover/movie", params=params)
-        genre_based = response.json().get("results", [])[:5]
-        recommendations.extend(genre_based)
-        seen_movies.update(movie["id"] for movie in genre_based)
-
-    # 2. 선호/좋아요한 영화와 비슷한 영화 추천
-    base_movies = list(request.user.preferred_movies.all()) + list(
-        request.user.liked_movies.all()
-    )
-
-    for movie in base_movies[:5]:
-        params = {"api_key": TMDB_API_KEY, "language": "ko-KR"}
-
-        response = requests.get(
-            f"{TMDB_BASE_URL}/movie/{movie.tmdb_id}/similar", params=params
+    
+    # 2. 사용자의 추천 플레이리스트 확인/생성
+    playlist = Playlist.objects.filter(
+        playlist_type='USER_RECOMMEND',
+        creator=request.user
+    ).first()
+    
+    if not playlist:
+        playlist = Playlist.objects.create(
+            title='맞춤 추천 영화',
+            playlist_type='USER_RECOMMEND',
+            creator=request.user
         )
+    
+    try:
+        # 3. 선호 장르 기반 영화 가져오기
+        genre_ids = request.user.preferred_genres.values_list("id", flat=True)
+        if genre_ids:
+            response = requests.get(
+                f"{TMDB_BASE_URL}/discover/movie",
+                params={
+                    "api_key": TMDB_API_KEY,
+                    "language": "ko-KR",
+                    "with_genres": ",".join(map(str, genre_ids)),
+                    "sort_by": "popularity.desc",
+                    "vote_average.gte": 7
+                }
+            )
+            
+            if response.status_code == 200:
+                # 기존 추천 영화 제거
+                playlist.movies.clear()
+                
+                # 새로운 추천 영화 저장
+                for movie_data in response.json().get("results", [])[:10]:
+                    movie, _ = Movie.objects.get_or_create(
+                        movie_id=movie_data['id'],
+                        defaults={
+                            'title': movie_data['title'],
+                            'overview': movie_data.get('overview', '줄거리 정보가 없습니다.'),
+                            'poster_path': movie_data.get('poster_path'),
+                            'release_date': datetime.strptime(
+                                movie_data.get('release_date', '2024-01-01'), 
+                                '%Y-%m-%d'
+                            ).date(),
+                            'vote_average': movie_data.get('vote_average', 0)
+                        }
+                    )
+                    playlist.movies.add(movie)
+        
+        # 4. 응답 데이터 구성
+        recommended_movies = [{
+            'id': movie.movie_id,
+            'title': movie.title,
+            'overview': movie.overview,
+            'poster': f"https://image.tmdb.org/t/p/w500{movie.poster_path}" if movie.poster_path else None,
+            'vote_average': round(movie.vote_average, 1)
+        } for movie in playlist.movies.all()]
 
-        similar_movies = response.json().get("results", [])[:2]
-        for movie in similar_movies:
-            if movie["id"] not in seen_movies:
-                recommendations.append(movie)
-                seen_movies.add(movie["id"])
+        return Response({
+            'count': len(recommended_movies),
+            'movies': recommended_movies
+        })
 
-    # 추천 영화 정보 정리
-    movie_list = []
-    for movie in recommendations[:10]:
-        movie_list.append(
-            {
-                "id": movie["id"],
-                "title": movie["title"],
-                "overview": movie.get("overview", "줄거리 없음"),
-                "poster": (
-                    f"https://image.tmdb.org/t/p/w500{movie['poster_path']}"
-                    if movie.get("poster_path")
-                    else None
-                ),
-                "vote_average": round(movie.get("vote_average", 0), 1),
-            }
-        )
-
-    return Response({"count": len(movie_list), "movies": movie_list})
+    except Exception as e:
+        return Response({'error': str(e)}, status=500)
 
 # 단편 영화(점심시간)
 @api_view(["GET"])
 def short_movies(request):
-    """30분 이하의 영화 목록"""
-    short_movies = []
+    """30분 이하의 단편 영화 목록을 제공하는 API"""
     page = int(request.GET.get('page', 1))
-    translator = Translator()  # 번역기 초기화
     
-    keywords = ["short film", "단편영화", "단편", "short"]
+    # 1. 기존 단편영화 플레이리스트 확인
+    playlist = Playlist.objects.filter(
+        playlist_type='SHORT',
+        title='단편영화 (점심시간)'
+    ).first()
     
-    for keyword in keywords:
-        search_url = f"{TMDB_BASE_URL}/search/movie"
-        search_params = {
-            "api_key": TMDB_API_KEY,
-            "language": "ko-KR",
-            "query": keyword,
-            "page": page,
-            "include_adult": False
-        }
+    # 2. 플레이리스트가 없거나 영화가 없는 경우 TMDB에서 데이터 가져오기
+    if not playlist or not playlist.movies.exists():
+        # 2-1. 플레이리스트 생성
+        playlist = Playlist.objects.create(
+            title='단편영화 (점심시간)',
+            description='30분 이하로 즐길 수 있는 단편영화 모음',
+            playlist_type='SHORT',
+            creator=request.user if request.user.is_authenticated else None
+        )
         
-        response = requests.get(search_url, params=search_params)
-        movies_data = response.json().get("results", [])
+        # 2-2. TMDB에서 영화 검색
+        translator = Translator()
+        found_movies = []
         
-        for movie in movies_data:
-            detail_url = f"{TMDB_BASE_URL}/movie/{movie['id']}"
-            detail_params = {
+        response = requests.get(
+            f"{TMDB_BASE_URL}/search/movie",
+            params={
                 "api_key": TMDB_API_KEY,
                 "language": "ko-KR",
+                "query": "short film",
+                "page": page,
+                "include_adult": False
             }
-            
-            detail_response = requests.get(detail_url, params=detail_params)
-            if detail_response.status_code == 200:
-                movie_detail = detail_response.json()
-                runtime = movie_detail.get("runtime", 0)
-                
-                if 0 < runtime <= 30:
-                    # overview 가져오기 (한국어 우선, 없으면 영어)
-                    overview = movie.get("overview") or movie_detail.get("overview")
-                    
-                    # 영어 텍스트인 경우 한국어로 번역
-                    if overview and not any(0xAC00 <= ord(c) <= 0xD7A3 for c in overview):
-                        try:
-                            translated = translator.translate(overview, dest='ko')
-                            overview = translated.text
-                        except:
-                            overview = "줄거리 정보가 없습니다."
-                    
-                    movie_info = {
-                        "id": movie["id"],
-                        "title": movie["title"],
-                        "original_title": movie["original_title"],
-                        "release_date": movie["release_date"],
-                        "runtime": runtime,
-                        "overview": overview,
-                        "vote_average": round(movie.get("vote_average", 0), 1),
-                        "poster": (f"https://image.tmdb.org/t/p/w500{movie['poster_path']}" 
-                                if movie.get("poster_path") else None),
-                    }
-                    
-                    if movie_info not in short_movies:
-                        short_movies.append(movie_info)
+        )
         
-        if len(short_movies) >= 10:
-            break
+        for movie_data in response.json().get("results", []):
+            # 영화 상세 정보 가져오기
+            detail = requests.get(
+                f"{TMDB_BASE_URL}/movie/{movie_data['id']}",
+                params={
+                    "api_key": TMDB_API_KEY,
+                    "language": "ko-KR"
+                }
+            ).json()
+            
+            runtime = detail.get("runtime", 0)
+            if 0 < runtime <= 30:
+                # 줄거리 번역
+                overview = movie_data.get("overview") or detail.get("overview", "")
+                if overview and not any(0xAC00 <= ord(c) <= 0xD7A3 for c in overview):
+                    try:
+                        overview = translator.translate(overview, dest='ko').text
+                    except:
+                        overview = "줄거리 정보가 없습니다."
+                
+                # 영화 저장
+                movie = Movie.objects.create(
+                    movie_id=movie_data["id"],
+                    title=movie_data["title"],
+                    overview=overview,
+                    poster_path=movie_data.get("poster_path"),
+                    release_date=datetime.strptime(
+                        movie_data["release_date"], "%Y-%m-%d"
+                    ).date(),
+                    vote_average=movie_data.get("vote_average", 0),
+                    runtime=runtime,
+                    playlist_order=len(found_movies)
+                )
+                
+                # 플레이리스트에 추가
+                playlist.movies.add(movie)
+                found_movies.append(movie)
+                
+                if len(found_movies) >= 10:
+                    break
+    
+    # 3. 저장된 영화 목록 반환
+    movies = playlist.movies.all()
+    start_idx = (page - 1) * 10
+    end_idx = start_idx + 10
+    movies_page = movies[start_idx:end_idx]
     
     return Response({
         "current_page": page,
-        "total_count": len(short_movies),
-        "movies": short_movies
+        "total_count": movies.count(),
+        "movies": [{
+            "id": movie.movie_id,
+            "title": movie.title,
+            "release_date": movie.release_date,
+            "runtime": movie.runtime,
+            "overview": movie.overview,
+            "vote_average": round(movie.vote_average, 1) if movie.vote_average else 0,
+            "poster": (
+                f"https://image.tmdb.org/t/p/w500{movie.poster_path}"
+                if movie.poster_path else None
+            )
+        } for movie in movies_page]
     })
-
-
-
-
 
 # 신작 리스트
 @api_view(['GET'])
 def new_movies(request):
-    # 날짜 설정 (한달 전 ~ 한달 후)
+    """최근 한달 전후의 신작 영화 목록을 제공하는 API"""
+    
+    # 1. 신작 플레이리스트 확인 또는 생성
+    playlist = Playlist.objects.filter(
+        playlist_type='NEW',
+        title='신작 영화'
+    ).first()
+    
+    if not playlist:
+        playlist = Playlist.objects.create(
+            title='신작 영화',
+            description='최근 한달 전후의 신작 영화 목록',
+            playlist_type='NEW',
+            creator=request.user if request.user.is_authenticated else None
+        )
+
+    # 2. 날짜 설정
     today = datetime.now()
-    one_month_ago = (today - timedelta(days=30)).strftime("%Y-%m-%d")
-    one_month_later = today.strftime("%Y-%m-%d")
-    
-    # TMDB API 호출
-    url = "https://api.themoviedb.org/3/discover/movie"
-    params = {
-        'api_key': TMDB_API_KEY,
-        'language': 'ko-KR',
-        'region': 'KR',
-        'release_date.gte': one_month_ago,
-        'release_date.lte': one_month_later,
-        'sort_by': 'release_date.desc',
-    }
-    
-    response = requests.get(url, params=params)
-    data = response.json()
-    
-    movies = []
-    for movie in data.get('results', []):
-        if movie.get('release_date'):  # 개봉일이 있는 영화만 포함
-            movies.append({
-                'id': movie.get('id'),
-                'title': movie.get('title'),
-                'release_date': movie.get('release_date'),
-                'overview': movie.get('overview', '줄거리 정보가 없습니다.'),
-                'poster': f"https://image.tmdb.org/t/p/w500{movie.get('poster_path')}" if movie.get('poster_path') else None,
-                'status': '상영중'
-            })
-    
-    return Response(movies)
+    one_month_ago = today - timedelta(days=30)
+    one_month_later = today
+
+    # 3. 기존 플레이리스트의 영화가 오래되었는지 확인
+    needs_update = False
+    if not playlist.movies.exists():
+        needs_update = True
+    else:
+        # 마지막 업데이트가 하루 이상 지났으면 업데이트
+        if (today - playlist.updated_at.replace(tzinfo=None)).days >= 1:
+            needs_update = True
+
+    # 4. 업데이트가 필요한 경우 TMDB에서 새로운 데이터 가져오기
+    if needs_update:
+        # 기존 영화들 제거
+        playlist.movies.clear()
+        
+        response = requests.get(
+            "https://api.themoviedb.org/3/discover/movie",
+            params={
+                'api_key': TMDB_API_KEY,
+                'language': 'ko-KR',
+                'region': 'KR',
+                'release_date.gte': one_month_ago.strftime("%Y-%m-%d"),
+                'release_date.lte': one_month_later.strftime("%Y-%m-%d"),
+                'sort_by': 'release_date.desc',
+            }
+        )
+        
+        if response.status_code == 200:
+            movies_data = response.json().get('results', [])
+            
+            for idx, movie_data in enumerate(movies_data):
+                if movie_data.get('release_date'):
+                    # 영화 데이터 저장 또는 업데이트
+                    movie, created = Movie.objects.update_or_create(
+                        movie_id=movie_data['id'],
+                        defaults={
+                            'title': movie_data['title'],
+                            'overview': movie_data.get('overview', '줄거리 정보가 없습니다.'),
+                            'poster_path': movie_data.get('poster_path'),
+                            'release_date': datetime.strptime(
+                                movie_data['release_date'], 
+                                "%Y-%m-%d"
+                            ).date(),
+                            'vote_average': movie_data.get('vote_average', 0),
+                            'playlist_order': idx
+                        }
+                    )
+                    
+                    # 플레이리스트에 영화 추가
+                    playlist.movies.add(movie)
+            
+            # 플레이리스트 업데이트 시간 갱신
+            playlist.save()
+
+    # 5. 영화 목록 반환
+    movies_list = [{
+        'id': movie.movie_id,
+        'title': movie.title,
+        'release_date': movie.release_date,
+        'overview': movie.overview,
+        'poster': (
+            f"https://image.tmdb.org/t/p/w500{movie.poster_path}"
+            if movie.poster_path else None
+        ),
+        'vote_average': round(movie.vote_average, 1) if movie.vote_average else 0,
+        'status': '상영중' if one_month_ago.date() <= movie.release_date <= today.date() else '개봉예정'
+    } for movie in playlist.movies.all()]
+
+    return Response(movies_list)
+
+
+
 
 GENRE_IDS = {
     'comedy': 35,
@@ -501,506 +438,536 @@ GENRE_IDS = {
 # 단일 장르 개봉 예정 영화
 @api_view(['GET'])
 def new_movies_by_genre(request, genre):
-    """
-    특정 장르의 개봉 예정 영화 목록을 조회하는 API
+    """특정 장르의 개봉 예정 영화 목록 조회"""
     
-    Args:
-        request: HTTP 요청 객체
-        genre: 영화 장르 (comedy, romance, action, documentary, music, drama)
-    
-    Returns:
-        Response: 영화 목록 데이터
-    """
+    # 1. 장르 확인
     if genre not in GENRE_IDS:
         return Response({'error': '지원하지 않는 장르입니다.'}, status=400)
     
-    # 날짜 설정 (한달 전 ~ 3달 후)
+    # 2. 플레이리스트 확인 또는 생성
+    playlist = Playlist.objects.filter(
+        playlist_type='NEW_GENRE',
+        title=f'장르별 신작: {genre}'
+    ).first()
+    
+    if not playlist:
+        playlist = Playlist.objects.create(
+            title=f'장르별 신작: {genre}',
+            playlist_type='NEW_GENRE',
+            creator=request.user if request.user.is_authenticated else None
+        )
+
+    # 3. TMDB에서 영화 가져오기
     today = datetime.now()
-    one_month_ago = today.strftime("%Y-%m-%d")
-    one_month_later = (today + timedelta(days=90)).strftime("%Y-%m-%d")
     
-    # TMDB API 호출
-    url = "https://api.themoviedb.org/3/discover/movie"
-    params = {
-        'api_key': TMDB_API_KEY,
-        'language': 'ko-KR',
-        'region': 'KR',
-        'release_date.gte': one_month_ago,
-        'release_date.lte': one_month_later,
-        'sort_by': 'release_date.desc',
-        'with_genres': GENRE_IDS[genre]
-    }
+    response = requests.get(
+        "https://api.themoviedb.org/3/discover/movie",
+        params={
+            'api_key': TMDB_API_KEY,
+            'language': 'ko-KR',
+            'region': 'KR',
+            'release_date.gte': today.strftime("%Y-%m-%d"),
+            'release_date.lte': (today + timedelta(days=90)).strftime("%Y-%m-%d"),
+            'sort_by': 'release_date.desc',
+            'with_genres': GENRE_IDS[genre]
+        }
+    )
     
-    response = requests.get(url, params=params)
-    data = response.json()
+    if response.status_code == 200:
+        # 기존 영화 제거
+        playlist.movies.clear()
+        
+        # 새로운 영화 추가
+        for idx, movie_data in enumerate(response.json().get('results', [])):
+            if movie_data.get('release_date'):
+                # create 대신 get_or_create 사용
+                movie, _ = Movie.objects.get_or_create(
+                    movie_id=movie_data['id'],
+                    defaults={
+                        'title': movie_data['title'],
+                        'overview': movie_data.get('overview', '줄거리 정보가 없습니다.'),
+                        'poster_path': movie_data.get('poster_path'),
+                        'release_date': datetime.strptime(
+                            movie_data['release_date'], 
+                            "%Y-%m-%d"
+                        ).date(),
+                        'vote_average': movie_data.get('vote_average', 0),
+                        'playlist_order': idx
+                    }
+                )
+                playlist.movies.add(movie)
     
-    movies = []
-    for movie in data.get('results', []):
-        if movie.get('release_date'):  # 개봉일이 있는 영화만 포함
-            movies.append({
-                'id': movie.get('id'),
-                'title': movie.get('title'),
-                'release_date': movie.get('release_date'),
-                'overview': movie.get('overview', '줄거리 정보가 없습니다.'),
-                'poster': f"https://image.tmdb.org/t/p/w500{movie.get('poster_path')}" if movie.get('poster_path') else None,
-                'status': '개봉 예정' 
-            })
-    
+    # 4. 영화 목록 반환
+    movies = [{
+        'id': movie.movie_id,
+        'title': movie.title,
+        'release_date': movie.release_date,
+        'overview': movie.overview,
+        'poster': (
+            f"https://image.tmdb.org/t/p/w500{movie.poster_path}"
+            if movie.poster_path else None
+        ),
+        'vote_average': round(movie.vote_average, 1) if movie.vote_average else 0,
+        'status': '개봉 예정'
+    } for movie in playlist.movies.all().order_by('playlist_order')]
+
     return Response(movies)
 
 # 개봉 예정 영화(공포,미스테리,스릴러,범죄)
 @api_view(['GET'])
 def new_thriller_movies(request):
-    # 날짜 설정 (한달 전 ~ 3개월 후)
-    today = datetime.now()
-    one_month_ago = today.strftime("%Y-%m-%d")
-    one_month_later = (today + timedelta(days=90)).strftime("%Y-%m-%d")
+    """공포/미스테리/스릴러/범죄 장르의 개봉 예정 영화 목록 조회"""
+    # 1. 플레이리스트 확인 또는 생성
+    playlist = Playlist.objects.filter(
+        playlist_type='NEW_THRILLER',
+        title='스릴러 신작 영화'
+    ).first()
     
-    # 장르 ID 매핑
+    if not playlist:
+        playlist = Playlist.objects.create(
+            title='스릴러 신작 영화',
+            description='공포/미스테리/스릴러/범죄 장르의 개봉 예정작',
+            playlist_type='NEW_THRILLER',
+            creator=request.user if request.user.is_authenticated else None
+        )
+    
+    # 2. TMDB API 호출 준비
+    today = datetime.now().strftime("%Y-%m-%d")
+    three_months = (datetime.now() + timedelta(days=90)).strftime("%Y-%m-%d")
+    
     genre_ids = {
-        'horror': 27,      # 공포
-        'mystery': 9648,   # 미스테리
-        'thriller': 53,    # 스릴러
-        'crime': 80        # 범죄
+        '공포': 27,
+        '미스테리': 9648,
+        '스릴러': 53,
+        '범죄': 80
     }
     
-    all_movies = []
+    # 3. 영화 데이터 수집 및 저장
+    playlist.movies.clear()  # 기존 영화 제거
     
-    # 각 장르별로 API 호출
     for genre_name, genre_id in genre_ids.items():
-        url = "https://api.themoviedb.org/3/discover/movie"
-        params = {
-            'api_key': TMDB_API_KEY,
-            'language': 'ko-KR',
-            'region': 'KR',
-            'release_date.gte': one_month_ago,
-            'release_date.lte': one_month_later,
-            'sort_by': 'release_date.desc',
-            'with_genres': genre_id,
-        }
+        response = requests.get(
+            "https://api.themoviedb.org/3/discover/movie",
+            params={
+                'api_key': TMDB_API_KEY,
+                'language': 'ko-KR',
+                'region': 'KR',
+                'release_date.gte': today,
+                'release_date.lte': three_months,
+                'with_genres': genre_id,
+                'sort_by': 'release_date.desc'
+            }
+        )
         
-        response = requests.get(url, params=params)
-        data = response.json()
-        
-        for movie in data.get('results', []):
-            if movie.get('release_date'):  # 개봉일이 있는 영화만 포함
-                # 중복 체크를 위한 영화 ID 확인
-                movie_id = movie.get('id')
-                
-                # 이미 추가된 영화인지 확인
-                if not any(existing_movie.get('id') == movie_id for existing_movie in all_movies):
-                    movie_info = {
-                        'id': movie_id,
-                        'title': movie.get('title'),
-                        'release_date': movie.get('release_date'),
-                        'overview': movie.get('overview', '줄거리 정보가 없습니다.'),
-                        'poster': f"https://image.tmdb.org/t/p/w500{movie.get('poster_path')}" if movie.get('poster_path') else None,
-                        'status': '개봉 예정',
-                        'genres': [genre_name]  # 장르 정보 추가
+        if response.status_code == 200:
+            for movie_data in response.json().get('results', []):
+                if not movie_data.get('release_date'):
+                    continue
+                    
+                # 영화 저장 또는 가져오기
+                movie, _ = Movie.objects.get_or_create(
+                    movie_id=movie_data['id'],
+                    defaults={
+                        'title': movie_data['title'],
+                        'overview': movie_data.get('overview', '줄거리 정보가 없습니다.'),
+                        'poster_path': movie_data.get('poster_path'),
+                        'release_date': datetime.strptime(
+                            movie_data['release_date'], 
+                            '%Y-%m-%d'
+                        ).date(),
+                        'vote_average': movie_data.get('vote_average', 0)
                     }
-                    all_movies.append(movie_info)
-                else:
-                    # 이미 존재하는 영화의 장르 정보 업데이트
-                    for existing_movie in all_movies:
-                        if existing_movie.get('id') == movie_id:
-                            if genre_name not in existing_movie['genres']:
-                                existing_movie['genres'].append(genre_name)
+                )
+                
+                # 플레이리스트에 추가
+                playlist.movies.add(movie)
     
-    # 개봉일 기준으로 정렬
-    all_movies.sort(key=lambda x: x['release_date'], reverse=True)
-    
-    return Response(all_movies)
+    # 4. 영화 목록 반환
+    movies = [{
+        'id': movie.movie_id,
+        'title': movie.title,
+        'release_date': movie.release_date,
+        'overview': movie.overview,
+        'poster': (
+            f"https://image.tmdb.org/t/p/w500{movie.poster_path}"
+            if movie.poster_path else None
+        ),
+        'vote_average': round(movie.vote_average, 1) if movie.vote_average else 0,
+        'status': '개봉 예정'
+    } for movie in playlist.movies.all().order_by('-release_date')]
+
+    return Response(movies)
 
 # 개봉 예정 영화(판타지,SF)
 @api_view(['GET'])
 def new_fantasy_movies(request):
-    # 날짜 설정 (한달 전 ~ 3개월 후)
+    """판타지/SF 장르의 개봉 예정 영화 목록 조회"""
+    # 1. 플레이리스트 확인 또는 생성
+    playlist = Playlist.objects.filter(playlist_type='NEW_FANTASY').first()
+    if not playlist:
+        playlist = Playlist.objects.create(
+            title='판타지/SF 신작 영화',
+            playlist_type='NEW_FANTASY'
+        )
+
+    # 2. TMDB API로 영화 가져오기
     today = datetime.now()
-    one_month_ago = today.strftime("%Y-%m-%d")
-    one_month_later = (today + timedelta(days=90)).strftime("%Y-%m-%d")
-    
-    # 장르 ID 매핑
-    genre_ids = {
-        'fantasy': 14,          # 판타지
-        'science_fiction': 878, # SF
-    }
-    
-    all_movies = []
-    
-    # 각 장르별로 API 호출
-    for genre_name, genre_id in genre_ids.items():
-        url = "https://api.themoviedb.org/3/discover/movie"
-        params = {
+    response = requests.get(
+        "https://api.themoviedb.org/3/discover/movie",
+        params={
             'api_key': TMDB_API_KEY,
             'language': 'ko-KR',
             'region': 'KR',
-            'release_date.gte': one_month_ago,
-            'release_date.lte': one_month_later,
-            'sort_by': 'release_date.desc',
-            'with_genres': genre_id,
+            'release_date.gte': today.strftime("%Y-%m-%d"),
+            'release_date.lte': (today + timedelta(days=90)).strftime("%Y-%m-%d"),
+            'with_genres': '14|878',  # 판타지(14) 또는 SF(878)
+            'sort_by': 'release_date.desc'
         }
+    )
+    
+    # 3. 영화 저장 및 플레이리스트 업데이트
+    if response.status_code == 200:
+        # 기존 영화 제거
+        playlist.movies.clear()
         
-        response = requests.get(url, params=params)
-        data = response.json()
-        
-        for movie in data.get('results', []):
-            if movie.get('release_date'):  # 개봉일이 있는 영화만 포함
-                # 중복 체크를 위한 영화 ID 확인
-                movie_id = movie.get('id')
-                
-                # 이미 추가된 영화인지 확인
-                if not any(existing_movie.get('id') == movie_id for existing_movie in all_movies):
-                    movie_info = {
-                        'id': movie_id,
-                        'title': movie.get('title'),
-                        'release_date': movie.get('release_date'),
-                        'overview': movie.get('overview', '줄거리 정보가 없습니다.'),
-                        'poster': f"https://image.tmdb.org/t/p/w500{movie.get('poster_path')}" if movie.get('poster_path') else None,
-                        'status': '개봉 예정',
-                        'genres': [genre_name]  # 장르 정보 추가
+        # 새 영화 추가
+        for movie_data in response.json().get('results', []):
+            if movie_data.get('release_date'):
+                movie, _ = Movie.objects.get_or_create(
+                    movie_id=movie_data['id'],
+                    defaults={
+                        'title': movie_data['title'],
+                        'overview': movie_data.get('overview', '줄거리 정보가 없습니다.'),
+                        'poster_path': movie_data.get('poster_path'),
+                        'release_date': datetime.strptime(movie_data['release_date'], '%Y-%m-%d').date(),
+                        'vote_average': movie_data.get('vote_average', 0)
                     }
-                    all_movies.append(movie_info)
-                else:
-                    # 이미 존재하는 영화의 장르 정보 업데이트
-                    for existing_movie in all_movies:
-                        if existing_movie.get('id') == movie_id:
-                            if genre_name not in existing_movie['genres']:
-                                existing_movie['genres'].append(genre_name)
+                )
+                playlist.movies.add(movie)
     
-    # 개봉일 기준으로 정렬
-    all_movies.sort(key=lambda x: x['release_date'], reverse=True)
-    
-    return Response(all_movies)
+    # 4. 영화 목록 반환
+    movies = [{
+        'id': movie.movie_id,
+        'title': movie.title,
+        'release_date': movie.release_date,
+        'overview': movie.overview,
+        'poster': f"https://image.tmdb.org/t/p/w500{movie.poster_path}" if movie.poster_path else None,
+        'vote_average': round(movie.vote_average, 1) if movie.vote_average else 0,
+        'status': '개봉 예정'
+    } for movie in playlist.movies.all().order_by('-release_date')]
+
+    return Response(movies)
 
 # 개봉 예정 영화(전쟁, 역사)
 @api_view(['GET'])
 def new_war_movies(request):
-    # 날짜 설정 (한달 전 ~ 3개월 후)
+    """전쟁/역사 장르의 개봉 예정 영화 목록 조회"""
+    # 1. 플레이리스트 확인 또는 생성
+    playlist = Playlist.objects.filter(playlist_type='NEW_WAR').first()
+    if not playlist:
+        playlist = Playlist.objects.create(
+            title='전쟁/역사 신작 영화',
+            playlist_type='NEW_WAR'
+        )
+
+    # 2. TMDB API로 영화 가져오기
     today = datetime.now()
-    one_month_ago = today.strftime("%Y-%m-%d")
-    one_month_later = (today + timedelta(days=90)).strftime("%Y-%m-%d")
-    
-    # 장르 ID 매핑
-    genre_ids = {
-        'war': 10752,   # 전쟁
-        'history': 36,  # 역사
-    }
-    
-    all_movies = []
-    
-    # 각 장르별로 API 호출
-    for genre_name, genre_id in genre_ids.items():
-        url = "https://api.themoviedb.org/3/discover/movie"
-        params = {
+    response = requests.get(
+        "https://api.themoviedb.org/3/discover/movie",
+        params={
             'api_key': TMDB_API_KEY,
             'language': 'ko-KR',
             'region': 'KR',
-            'release_date.gte': one_month_ago,
-            'release_date.lte': one_month_later,
-            'sort_by': 'release_date.desc',
-            'with_genres': genre_id,
+            'release_date.gte': today.strftime("%Y-%m-%d"),
+            'release_date.lte': (today + timedelta(days=90)).strftime("%Y-%m-%d"),
+            'with_genres': '10752|36',  # 전쟁(10752) 또는 역사(36)
+            'sort_by': 'release_date.desc'
         }
+    )
+    
+    # 3. 영화 저장 및 플레이리스트 업데이트
+    if response.status_code == 200:
+        # 기존 영화 제거
+        playlist.movies.clear()
         
-        response = requests.get(url, params=params)
-        data = response.json()
-        
-        for movie in data.get('results', []):
-            if movie.get('release_date'):  # 개봉일이 있는 영화만 포함
-                # 중복 체크를 위한 영화 ID 확인
-                movie_id = movie.get('id')
-                
-                # 이미 추가된 영화인지 확인
-                if not any(existing_movie.get('id') == movie_id for existing_movie in all_movies):
-                    movie_info = {
-                        'id': movie_id,
-                        'title': movie.get('title'),
-                        'release_date': movie.get('release_date'),
-                        'overview': movie.get('overview', '줄거리 정보가 없습니다.'),
-                        'poster': f"https://image.tmdb.org/t/p/w500{movie.get('poster_path')}" if movie.get('poster_path') else None,
-                        'status': '개봉 예정',
-                        'genres': [genre_name]  # 장르 정보 추가
+        # 새 영화 추가
+        for movie_data in response.json().get('results', []):
+            if movie_data.get('release_date'):
+                movie, _ = Movie.objects.get_or_create(
+                    movie_id=movie_data['id'],
+                    defaults={
+                        'title': movie_data['title'],
+                        'overview': movie_data.get('overview', '줄거리 정보가 없습니다.'),
+                        'poster_path': movie_data.get('poster_path'),
+                        'release_date': datetime.strptime(movie_data['release_date'], '%Y-%m-%d').date(),
+                        'vote_average': movie_data.get('vote_average', 0)
                     }
-                    all_movies.append(movie_info)
-                else:
-                    # 이미 존재하는 영화의 장르 정보 업데이트
-                    for existing_movie in all_movies:
-                        if existing_movie.get('id') == movie_id:
-                            if genre_name not in existing_movie['genres']:
-                                existing_movie['genres'].append(genre_name)
+                )
+                playlist.movies.add(movie)
     
-    # 개봉일 기준으로 정렬
-    all_movies.sort(key=lambda x: x['release_date'], reverse=True)
-    
-    return Response(all_movies)
+    # 4. 영화 목록 반환
+    movies = [{
+        'id': movie.movie_id,
+        'title': movie.title,
+        'release_date': movie.release_date,
+        'overview': movie.overview,
+        'poster': f"https://image.tmdb.org/t/p/w500{movie.poster_path}" if movie.poster_path else None,
+        'vote_average': round(movie.vote_average, 1) if movie.vote_average else 0,
+        'status': '개봉 예정'
+    } for movie in playlist.movies.all().order_by('-release_date')]
+
+    return Response(movies)
 
 # 개봉 예정 영화(애니메이션, 모험)
 @api_view(['GET'])
 def new_animation_movies(request):
-    # 날짜 설정 (한달 전 ~ 3개월 후)
+    """애니메이션/모험 장르의 개봉 예정 영화 목록 조회"""
+    # 1. 플레이리스트 확인 또는 생성
+    playlist = Playlist.objects.filter(playlist_type='NEW_ANIMATION').first()
+    if not playlist:
+        playlist = Playlist.objects.create(
+            title='애니메이션/모험 신작 영화',
+            playlist_type='NEW_ANIMATION'
+        )
+
+    # 2. TMDB API로 영화 가져오기
     today = datetime.now()
-    one_month_ago = today.strftime("%Y-%m-%d")
-    one_month_later = (today + timedelta(days=90)).strftime("%Y-%m-%d")
-    
-    # 장르 ID 매핑
-    genre_ids = {
-        'animation': 16,    # 애니메이션
-        'adventure': 12,    # 모험
-    }
-    
-    all_movies = []
-    
-    # 각 장르별로 API 호출
-    for genre_name, genre_id in genre_ids.items():
-        url = "https://api.themoviedb.org/3/discover/movie"
-        params = {
+    response = requests.get(
+        "https://api.themoviedb.org/3/discover/movie",
+        params={
             'api_key': TMDB_API_KEY,
             'language': 'ko-KR',
             'region': 'KR',
-            'release_date.gte': one_month_ago,
-            'release_date.lte': one_month_later,
-            'sort_by': 'release_date.desc',
-            'with_genres': genre_id,
+            'release_date.gte': today.strftime("%Y-%m-%d"),
+            'release_date.lte': (today + timedelta(days=90)).strftime("%Y-%m-%d"),
+            'with_genres': '16|12',  # 애니메이션(16) 또는 모험(12)
+            'sort_by': 'release_date.desc'
         }
+    )
+    
+    # 3. 영화 저장 및 플레이리스트 업데이트
+    if response.status_code == 200:
+        # 기존 영화 제거
+        playlist.movies.clear()
         
-        response = requests.get(url, params=params)
-        data = response.json()
-        
-        for movie in data.get('results', []):
-            if movie.get('release_date'):  # 개봉일이 있는 영화만 포함
-                # 중복 체크를 위한 영화 ID 확인
-                movie_id = movie.get('id')
-                
-                # 이미 추가된 영화인지 확인
-                if not any(existing_movie.get('id') == movie_id for existing_movie in all_movies):
-                    movie_info = {
-                        'id': movie_id,
-                        'title': movie.get('title'),
-                        'release_date': movie.get('release_date'),
-                        'overview': movie.get('overview', '줄거리 정보가 없습니다.'),
-                        'poster': f"https://image.tmdb.org/t/p/w500{movie.get('poster_path')}" if movie.get('poster_path') else None,
-                        'status': '개봉 예정',
-                        'genres': [genre_name]  # 장르 정보 추가
+        # 새 영화 추가
+        for movie_data in response.json().get('results', []):
+            if movie_data.get('release_date'):
+                movie, _ = Movie.objects.get_or_create(
+                    movie_id=movie_data['id'],
+                    defaults={
+                        'title': movie_data['title'],
+                        'overview': movie_data.get('overview', '줄거리 정보가 없습니다.'),
+                        'poster_path': movie_data.get('poster_path'),
+                        'release_date': datetime.strptime(movie_data['release_date'], '%Y-%m-%d').date(),
+                        'vote_average': movie_data.get('vote_average', 0)
                     }
-                    all_movies.append(movie_info)
-                else:
-                    # 이미 존재하는 영화의 장르 정보 업데이트
-                    for existing_movie in all_movies:
-                        if existing_movie.get('id') == movie_id:
-                            if genre_name not in existing_movie['genres']:
-                                existing_movie['genres'].append(genre_name)
+                )
+                playlist.movies.add(movie)
     
-    # 개봉일 기준으로 정렬
-    all_movies.sort(key=lambda x: x['release_date'], reverse=True)
-    
-    return Response(all_movies)
+    # 4. 영화 목록 반환
+    movies = [{
+        'id': movie.movie_id,
+        'title': movie.title,
+        'release_date': movie.release_date,
+        'overview': movie.overview,
+        'poster': f"https://image.tmdb.org/t/p/w500{movie.poster_path}" if movie.poster_path else None,
+        'vote_average': round(movie.vote_average, 1) if movie.vote_average else 0,
+        'status': '개봉 예정'
+    } for movie in playlist.movies.all().order_by('-release_date')]
+
+    return Response(movies)
 
 
 
 
-# 날씨별 장르 매핑 (TMDB 장르 ID 사용)
-WEATHER_GENRES = {
-    'Clear': [35, 12],     # 맑음 → 코미디, 모험
-    'Clouds': [9648, 80],  # 흐림 → 미스터리, 범죄
-    'Rain': [10749, 18],   # 비 → 로맨스, 드라마
-    'Snow': [14, 878],     # 눈 → 판타지, SF
-    'default': [28, 35]    # 기본 → 액션, 코미디
-}
-# Thunderstorm: [27, 53] 천둥 → 공포, 스릴러
-# Drizzle: [10402, 10770] 이슬비 → 음악, TV영화
 
 # 오늘 날씨 영화 추천
 @api_view(['GET'])
 def daily_weather_movies(request):
+    """현재 날씨에 맞는 두 장르의 영화 추천"""
     try:
-        # 1. 서울 날씨 가져오기
-        weather_url = f"http://api.openweathermap.org/data/2.5/weather?q=Seoul&appid={WEATHER_API_KEY}&units=metric"
-        weather = requests.get(weather_url).json()
+        # 1. 날씨 확인
+        weather = requests.get(
+            "http://api.openweathermap.org/data/2.5/weather",
+            params={
+                'q': 'Seoul',
+                'appid': WEATHER_API_KEY,
+                'units': 'metric'
+            }
+        ).json()
         
-        # 현재 날씨 상태
-        weather_condition = weather['weather'][0]['main']
-        temp = weather['main']['temp']
+        weather_type = weather['weather'][0]['main']
+        temperature = weather['main']['temp']
+
+        # 2. 날씨별 장르 선택 (각 날씨마다 2개 장르의 영화 2개씩)
+        genre_pairs = {
+            'Clear': ([35], [12]),      # 맑음: (코미디), (모험)
+            'Clouds': ([9648], [80]),   # 흐림: (미스터리), (범죄)
+            'Rain': ([10749], [18]),    # 비: (로맨스), (드라마)
+            'Snow': ([14], [878]),      # 눈: (판타지), (SF)
+        }.get(weather_type, ([28], [35]))  # 기본: (액션), (코미디)
+
+        # 3. 플레이리스트 가져오기
+        playlist = Playlist.objects.filter(
+            playlist_type='WEATHER',
+            weather_type=weather_type
+        ).first()
         
-        # 2. 날씨에 맞는 장르 선택
-        genres = WEATHER_GENRES.get(weather_condition, WEATHER_GENRES['default'])
-        
-        # 3. TMDB에서 영화 가져오기
-        movies_url = f"https://api.themoviedb.org/3/discover/movie"
-        params = {
-            'api_key': TMDB_API_KEY,
-            'language': 'ko-KR',
-            'with_genres': ','.join(map(str, genres)),
-            'sort_by': 'popularity.desc',
-        }
-        
-        movies_response = requests.get(movies_url, params=params).json()
-        
-        # 상위 6개 영화 중 랜덤으로 4개 선택
-        selected_movies = random.sample(movies_response['results'][:6], min(4, len(movies_response['results'])))
-        
-        # 4. 결과 데이터 구성
-        movies = [{
-            'id':movie.get('id'),
-            'title': movie['title'],
-            'poster': f"https://image.tmdb.org/t/p/w500{movie['poster_path']}" if movie['poster_path'] else None,
-            'overview': movie.get('overview', '줄거리 정보가 없습니다.'),
-            'rating': round(movie['vote_average'], 1),
-            'release_date': movie['release_date']
-        } for movie in selected_movies]
-        
-        # 날씨별 메시지
+        if not playlist:
+            playlist = Playlist.objects.create(
+                title=f'날씨별 추천: {weather_type}',
+                playlist_type='WEATHER',
+                weather_type=weather_type
+            )
+
+        # 4. 두 장르별로 영화 가져오기
+        playlist.movies.clear()
+        selected_movies = []
+
+        for genre_id in genre_pairs:  # 각 장르별로 반복
+            response = requests.get(
+                "https://api.themoviedb.org/3/discover/movie",
+                params={
+                    'api_key': TMDB_API_KEY,
+                    'language': 'ko-KR',
+                    'with_genres': ','.join(map(str, genre_id)),
+                    'sort_by': 'popularity.desc'
+                }
+            )
+            
+            if response.status_code == 200:
+                # 각 장르당 2개씩 랜덤 선택
+                movies = response.json()['results'][:6]
+                if movies:
+                    selected = random.sample(movies, min(2, len(movies)))
+                    selected_movies.extend(selected)
+
+        # 5. 선택된 영화 저장
+        for movie_data in selected_movies:
+            movie, _ = Movie.objects.get_or_create(
+                movie_id=movie_data['id'],
+                defaults={
+                    'title': movie_data['title'],
+                    'overview': movie_data.get('overview', '줄거리 정보가 없습니다.'),
+                    'poster_path': movie_data.get('poster_path'),
+                    'release_date': datetime.strptime(
+                        movie_data['release_date'], 
+                        '%Y-%m-%d'
+                    ).date(),
+                    'vote_average': movie_data.get('vote_average', 0)
+                }
+            )
+            playlist.movies.add(movie)
+
+        # 6. 응답 데이터
         weather_messages = {
-            'Clear': '맑은 날엔 신나는 영화 어떠세요?',
-            'Clouds': '흐린 날엔 미스터리 영화가 딱이에요!',
-            'Rain': '비 오는 날엔 로맨틱한 영화 추천드려요~',
-            'Snow': '눈 오는 날엔 판타지 영화가 어울려요!',
-            'default': '오늘은 이런 영화 어떠세요?'
+            'Clear': '맑은 날엔 코미디와 모험 영화!',
+            'Clouds': '흐린 날엔 미스터리와 범죄 영화!',
+            'Rain': '비 오는 날엔 로맨스와 드라마!',
+            'Snow': '눈 오는 날엔 판타지와 SF 영화!'
         }
-        
+
         return Response({
             'weather': {
-                'condition': weather_condition,
-                'temperature': f'{temp}°C'
+                'condition': weather_type,
+                'temperature': f'{temperature}°C'
             },
-            'message': weather_messages.get(weather_condition, weather_messages['default']),
-            'movies': movies
+            'message': weather_messages.get(weather_type, '오늘은 이런 영화 어때요?'),
+            'movies': [{
+                'id': movie.movie_id,
+                'title': movie.title,
+                'poster': f"https://image.tmdb.org/t/p/w500{movie.poster_path}" if movie.poster_path else None,
+                'overview': movie.overview,
+                'rating': round(movie.vote_average, 1),
+                'release_date': movie.release_date
+            } for movie in playlist.movies.all()]
         })
-        
+
     except Exception as e:
-        return Response({
-            'error': '영화 추천을 가져오는 중 문제가 발생했습니다.',
-            'detail': str(e)
-        }, status=500)
+        return Response({'error': str(e)}, status=500)
 
 # 날씨별 영화(장르)추천
 @api_view(['GET'])
 def weather_movies(request, weather):
+    """특정 날씨에 맞는 영화 추천"""
     try:
-        # 날씨별 장르와 메시지 설정
-        weather_settings = {
-            'clear': {
-                'condition': 'Clear',
-                'genres': [35, 12],  # 코미디, 모험
-                'messages': [
-                    "화창한 날씨, 기분 좋은 영화와 함께하세요!",
-                    "맑은 하늘처럼 상쾌한 영화를 준비했어요",
-                    "좋은 날씨에 어울리는 신나는 영화 어떠세요?",
-                    "햇살 가득한 오늘, 기분 좋은 영화와 함께해요"
-                ]
-            },
-            'clouds': {
-                'condition': 'Clouds',
-                'genres': [9648, 80],  # 미스터리, 범죄
-                'messages': [
-                    "흐린 날씨엔 집에서 영화 한 편 어떠세요?",
-                    "조용히 영화를 감상하기 좋은 날이에요",
-                    "흐린 하늘 아래, 특별한 영화와 함께해요",
-                    "오늘같이 흐린 날에는 이런 영화가 딱이에요"
-                ]
-            },
-            'rain': {
-                'condition': 'Rain',
-                'genres': [10749, 18],  # 로맨스, 드라마
-                'messages': [
-                    "비 오는 날엔 감성적인 영화가 어울려요",
-                    "빗소리와 함께 영화 한 편 어떠세요?",
-                    "우산을 접고 편안하게 영화를 감상해보세요",
-                    "비 오는 날에 딱 맞는 영화를 준비했어요"
-                ]
-            },
-            'snow': {
-                'condition': 'Snow',
-                'genres': [14, 878],  # 판타지, SF
-                'messages': [
-                    "눈 내리는 날엔 따뜻한 담요와 함께 영화 한 편 어떠세요?",
-                    "하얀 눈이 내리는 날, 특별한 영화와 함께해요",
-                    "창 밖은 새하얀 눈세상, 오늘은 영화 감상하기 좋은 날이에요",
-                    "로맨틱한 눈 오는 날, 당신을 위한 영화를 준비했어요"
-                ]
-            },
-            'drizzle': {
-                'condition': 'Drizzle',
-                'genres': [10402],  # 음악
-                'messages': [
-                    "보슬보슬 이슬비가 내리는 날, 음악 영화 한 편 어떠세요?",
-                    "부드럽게 내리는 이슬비처럼 음악 영화를 준비했어요",
-                    "이슬비 내리는 오늘, 특별한 영화와 함께해요",
-                    "가랑비가 내리는 날엔 이런 영화가 딱이에요"
-                ]
-            },
-            'thunderstorm': {
-                'condition': 'Thunderstorm',
-                'genres': [27, 53],  # 공포, 스릴러
-                'messages': [
-                    "천둥번개가 치는 날엔 긴장감 넘치는 영화 한 편 어떠세요?",
-                    "스릴 넘치는 날씨, 그에 어울리는 영화를 준비했어요",
-                    "전기가 나가기 전에 빨리 시작해보세요!",
-                    "흥미진진한 영화로 천둥소리를 잊어보세요"
-                ]
-            },
-            'mist': {
-                'condition': 'Mist',
-                'genres': [36, 99],  # 역사, 다큐멘터리
-                'messages': [
-                    "안개 낀 날엔 차분히 역사 다큐멘터리 한 편 어떠세요?",
-                    "안개처럼 몽환적인 분위기, 깊이 있는 영화와 함께해요",
-                    "흐릿한 시야처럼 과거로의 여행을 떠나보세요",
-                    "안개 자욱한 날, 새로운 시각을 열어줄 영화를 준비했어요"
-                ]
-            },
-            'dust': {
-                'condition': 'Dust',
-                'genres': [37, 28],  # 서부, 액션
-                'messages': [
-                    "미세먼지 많은 날, 실내에서 역동적인 영화 한 편 어떠세요?",
-                    "답답한 하늘, 시원한 액션 영화로 스트레스를 날려보세요",
-                    "황사 가득한 날엔 서부 영화와 함께 모험을 떠나보세요",
-                    "실내에서 즐기는 박진감 넘치는 영화로 기분 전환해요"
-                ]
-            }
+        # 1. 날씨별 장르 매핑
+        weather_data = {
+            'clear': {'genres': [35, 12], 'message': "맑은 날엔 코미디와 모험 영화!"},       # 코미디, 모험
+            'clouds': {'genres': [9648, 80], 'message': "흐린 날엔 미스터리와 범죄 영화!"},  # 미스터리, 범죄
+            'rain': {'genres': [10749, 18], 'message': "비 오는 날엔 로맨스와 드라마!"},     # 로맨스, 드라마
+            'snow': {'genres': [14, 878], 'message': "눈 오는 날엔 판타지와 SF 영화!"},      # 판타지, SF
+            'drizzle': {'genres': [10402], 'message': "이슬비에는 음악 영화!"}               # 음악
         }
 
-        # 날씨 설정 가져오기
-        weather_setting = weather_settings.get(weather.lower())
-        if not weather_setting:
+        if weather.lower() not in weather_data:
             return Response({'error': '지원하지 않는 날씨입니다.'}, status=400)
 
-        # TMDB API 호출
-        movies_url = "https://api.themoviedb.org/3/discover/movie"
-        params = {
-            'api_key': settings.TMDB_API_KEY,
-            'language': 'ko-KR',
-            'with_genres': ','.join(map(str, weather_setting['genres'])),
-            'sort_by': 'popularity.desc',
-            'vote_average.gte': 7.0
-        }
+        # 2. 플레이리스트 가져오기 또는 생성
+        playlist = Playlist.objects.filter(
+            playlist_type='WEATHER_DETAIL',
+            weather_type=weather.upper()
+        ).first()
 
-        movies_response = requests.get(movies_url, params=params).json()
-        
-        # 영화 선택 및 데이터 구성
-        selected_movies = random.sample(movies_response['results'][:8], min(4, len(movies_response['results'])))
-        movies = [{
-            'id': movie.get('id'),
-            'title': movie['title'],
-            'poster': f"https://image.tmdb.org/t/p/w500{movie['poster_path']}" if movie['poster_path'] else None,
-            'overview': movie.get('overview', '줄거리 정보가 없습니다.'),
-            'rating': round(movie['vote_average'], 1),
-            'release_date': movie['release_date']
-        } for movie in selected_movies]
+        if not playlist:
+            playlist = Playlist.objects.create(
+                title=f'날씨별 추천: {weather}',
+                playlist_type='WEATHER_DETAIL',
+                weather_type=weather.upper()
+            )
 
+        # 3. TMDB에서 영화 가져오기
+        response = requests.get(
+            "https://api.themoviedb.org/3/discover/movie",
+            params={
+                'api_key': settings.TMDB_API_KEY,
+                'language': 'ko-KR',
+                'with_genres': ','.join(map(str, weather_data[weather.lower()]['genres'])),
+                'sort_by': 'popularity.desc',
+                'vote_average.gte': 7.0
+            }
+        )
+
+        if response.status_code == 200:
+            # 기존 영화 제거하고 새로운 영화 추가
+            playlist.movies.clear()
+            
+            # 상위 8개 중 4개 랜덤 선택
+            movies = random.sample(response.json()['results'][:8], 4)
+            
+            for movie_data in movies:
+                movie, _ = Movie.objects.get_or_create(
+                    movie_id=movie_data['id'],
+                    defaults={
+                        'title': movie_data['title'],
+                        'overview': movie_data.get('overview', '줄거리 정보가 없습니다.'),
+                        'poster_path': movie_data.get('poster_path'),
+                        'release_date': datetime.strptime(
+                            movie_data['release_date'], 
+                            '%Y-%m-%d'
+                        ).date(),
+                        'vote_average': movie_data.get('vote_average', 0)
+                    }
+                )
+                playlist.movies.add(movie)
+
+        # 4. 응답 데이터
         return Response({
-            'weather': {
-                'condition': weather_setting['condition']
-            },
-            'message': random.choice(weather_setting['messages']),
-            'movies': movies
+            'message': weather_data[weather.lower()]['message'],
+            'movies': [{
+                'id': movie.movie_id,
+                'title': movie.title,
+                'poster': f"https://image.tmdb.org/t/p/w500{movie.poster_path}" if movie.poster_path else None,
+                'overview': movie.overview,
+                'rating': round(movie.vote_average, 1),
+                'release_date': movie.release_date
+            } for movie in playlist.movies.all()]
         })
 
     except Exception as e:
-        return Response({
-            'error': '영화 추천을 가져오는 중 문제가 발생했습니다.',
-            'detail': str(e)
-        }, status=500)
-    
+        return Response({'error': str(e)}, status=500)
+
 
 
 
@@ -1109,79 +1076,128 @@ def liked_actors(request):
 
 
 
+# 플레이 리스트 좋아요 기능
+@api_view(['POST'])
+@permission_classes([IsAuthenticated])
+def toggle_like_playlist(request, playlist_id):
+    """플레이리스트 좋아요 토글"""
+    playlist = get_object_or_404(Playlist, id=playlist_id)
+
+    if request.user in playlist.like_users.all():
+        playlist.like_users.remove(request.user)
+        is_liked = False
+    else:
+        playlist.like_users.add(request.user)
+        is_liked = True
+
+    return Response({
+        "is_liked": is_liked,
+        "like_count": playlist.like_users.count()
+    })
+
+# 유저가 좋아요한 플레이 리스트
+@api_view(['GET'])
+@permission_classes([IsAuthenticated])
+def liked_playlists(request):
+    """유저가 좋아요한 플레이리스트 목록"""
+    playlists = Playlist.objects.filter(like_users=request.user)
+    
+    return Response({
+        "count": len(playlists),
+        "playlists": [{
+            "id": playlist.id,
+            "title": playlist.title,
+            "playlist_type": playlist.playlist_type,
+            "weather_type": playlist.weather_type,
+            "movie_count": playlist.movies.count(),
+            "created_at": playlist.created_at,
+            "movies": [{
+                "id": movie.movie_id,
+                "title": movie.title,
+                "poster": f"https://image.tmdb.org/t/p/w500{movie.poster_path}" if movie.poster_path else None,
+                "vote_average": round(movie.vote_average, 1)
+            } for movie in playlist.movies.all()[:4]]  # 미리보기용 4개만
+        } for playlist in playlists]
+    })
+
+
+
 
 # 영화 디테일
 @api_view(["GET"])
 def movie_detail(request, movie_id):
-    """
-    TMDB ID를 사용해서 영화의 상세 정보를 가져오는 함수
-    - movie_id: TMDB에서 사용하는 영화의 고유 ID
-    """
-    # TMDB에서 영화 상세 정보 가져오기
-    movie_url = f"{TMDB_BASE_URL}/movie/{movie_id}"
-    movie_response = requests.get(movie_url, params={
-        "api_key": TMDB_API_KEY,
-        "language": "ko-KR",
-    })
-    
-    # 영화를 찾을 수 없는 경우
-    if movie_response.status_code != 200:
-        return Response({"error": "영화를 찾을 수 없습니다."}, status=404)
-    
-    # API 응답을 JSON으로 변환
-    movie = movie_response.json()
-    
-    # 기본 영화 정보 구성
-    movie_info = {
-        "id": movie["id"],
-        "title": movie["title"],
-        "original_title": movie["original_title"],
-        "release_date": movie["release_date"],
-        "overview": movie.get("overview", "줄거리 정보가 없습니다."),
-        "runtime": movie.get("runtime"),
-        "vote_average": round(movie.get("vote_average", 0), 1),
-        "genres": [genre["name"] for genre in movie.get("genres", [])],
-        
-        # 포스터와 배경 이미지 URL 생성
-        "poster": f"https://image.tmdb.org/t/p/w500{movie['poster_path']}" if movie.get('poster_path') else None,
-    }
-    
-    # 스틸컷 이미지 가져오기
-    images_response = requests.get(
-        f"{TMDB_BASE_URL}/movie/{movie_id}/images", 
-        params={"api_key": TMDB_API_KEY}
-    )
-    
-    if images_response.status_code == 200:
-        images = images_response.json()
-        movie_info["stills"] = [
-            f"https://image.tmdb.org/t/p/original{img['file_path']}"
-            for img in images.get("backdrops", [])[:5]  # 최대 5개
-        ]
-    
-    # 출연진 정보 가져오기
-    credits_response = requests.get(
-        f"{TMDB_BASE_URL}/movie/{movie_id}/credits",
-        params={"api_key": TMDB_API_KEY}
-    )
-    
-    if credits_response.status_code == 200:
-        credits = credits_response.json()
-        movie_info["cast"] = []
-        
-        # 주요 출연진 5명만 추가
-        for actor in credits.get("cast", [])[:5]:
-            actor_info = {
-                "name": actor["name"],
-                "character": actor["character"],
+    """영화 상세 정보 조회"""
+    try:
+        # 1. TMDB 영화 정보 가져오기
+        response = requests.get(
+            f"{TMDB_BASE_URL}/movie/{movie_id}",
+            params={
+                "api_key": TMDB_API_KEY,
+                "language": "ko-KR"
             }
-            # 배우 프로필 이미지가 있는 경우에만 추가
-            if actor.get('profile_path'):
-                actor_info["profile_path"] = f"https://image.tmdb.org/t/p/w185{actor['profile_path']}"
-            
-            movie_info["cast"].append(actor_info)
-    
-    return Response(movie_info)
+        )
+        
+        if response.status_code != 200:
+            return Response({"error": "영화를 찾을 수 없습니다."}, status=404)
+        
+        movie_data = response.json()
+        
+        # 2. Movie 모델에 저장
+        movie, _ = Movie.objects.get_or_create(
+            movie_id=movie_id,
+            defaults={
+                'title': movie_data['title'],
+                'overview': movie_data.get('overview', '줄거리 정보가 없습니다.'),
+                'poster_path': movie_data.get('poster_path'),
+                'release_date': datetime.strptime(movie_data.get('release_date', '2024-01-01'), '%Y-%m-%d').date(),
+                'vote_average': movie_data.get('vote_average', 0)
+            }
+        )
+        
+        # 3. 응답 데이터 구성
+        movie_info = {
+            'id': movie.movie_id,
+            'title': movie.title,
+            'original_title': movie_data['original_title'],
+            'overview': movie.overview,
+            'release_date': movie.release_date,
+            'runtime': movie_data.get('runtime'),
+            'vote_average': round(movie.vote_average, 1),
+            'genres': [genre['name'] for genre in movie_data.get('genres', [])],
+            'poster': f"https://image.tmdb.org/t/p/w500{movie.poster_path}" if movie.poster_path else None
+        }
+        
+        # 4. 선택적으로 추가 정보 가져오기
+        # 스틸컷
+        images_response = requests.get(
+            f"{TMDB_BASE_URL}/movie/{movie_id}/images",
+            params={"api_key": TMDB_API_KEY}
+        )
+        if images_response.status_code == 200:
+            movie_info['stills'] = [
+                f"https://image.tmdb.org/t/p/original{img['file_path']}"
+                for img in images_response.json().get('backdrops', [])[:5]
+            ]
+        
+        # 출연진
+        credits_response = requests.get(
+            f"{TMDB_BASE_URL}/movie/{movie_id}/credits",
+            params={"api_key": TMDB_API_KEY}
+        )
+        if credits_response.status_code == 200:
+            movie_info['cast'] = [
+                {
+                    'name': actor['name'],
+                    'character': actor['character'],
+                    'profile_path': f"https://image.tmdb.org/t/p/w185{actor['profile_path']}" if actor.get('profile_path') else None
+                }
+                for actor in credits_response.json().get('cast', [])[:5]
+            ]
+
+        return Response(movie_info)
+
+    except Exception as e:
+        return Response({'error': str(e)}, status=500)
 
 # 영화 좋아요 기능
 @api_view(['POST'])
@@ -1211,7 +1227,6 @@ def liked_movies(request):
         "count": len(movies),
         "movies": serializer.data
     })
-
 
 
 
@@ -1356,4 +1371,128 @@ def user_reviews_with_comments(request):
         })
 
 
+
+
+
+
+
+# # 박스오피스 디테일(영화진흥위원회 API사용)
+# @api_view(["GET"])
+# def boxoffice_detail(request, movie_id):
+#     # 어제 날짜 구하기 (YYYYMMDD 형식)
+#     yesterday = (datetime.now() - timedelta(days=1)).strftime("%Y%m%d")
+
+#     # 영화진흥위원회 API 파라미터
+#     kobis_url = KOBIS_BASE_URL
+#     kobis_params = {"key": KOBIS_API_KEY, "targetDt": yesterday}
+
+#     response = requests.get(kobis_url, params=kobis_params)
+#     movies = response.json()["boxOfficeResult"]["dailyBoxOfficeList"]
+    
+#     # URL에서 받은 movie_id와 일치하는 영화 찾기
+#     target_movie = None
+#     for movie in movies:
+#         if movie["rank"] == str(movie_id):  # rank와 movie_id 비교
+#             target_movie = movie
+#             break
+    
+#     if not target_movie:
+#         return Response({"error": "해당 영화를 찾을 수 없습니다."}, status=404)
+    
+#     # 기본 영화 정보 구성
+#     movie_info = {
+#         "rank": target_movie["rank"],
+#         "title": target_movie["movieNm"],
+#         "openDate": target_movie["openDt"],
+#         "audiCnt": target_movie["audiCnt"],  # 해당일 관객수
+#         "audiAcc": target_movie["audiAcc"],  # 누적 관객수
+#         "salesAcc": target_movie["salesAcc"],  # 누적 매출액
+#         "salesShare": target_movie["salesShare"],  # 해당일 상영점유율
+#     }
+
+#     # TMDB에서 추가 정보 검색
+#     search_titles = modify_title(target_movie["movieNm"])
+    
+#     found = False
+#     for search_title in search_titles:
+#         if found:
+#             break
+
+#         # TMDB 검색
+#         tmdb_url = f"{TMDB_BASE_URL}/search/movie"
+#         params = {
+#             "api_key": TMDB_API_KEY,
+#             "query": search_title,
+#             "language": "ko-KR",
+#         }
+
+#         r = requests.get(tmdb_url, params=params)
+#         data = r.json()
+
+#         if data["results"]:
+#             result = data["results"][0]
+#             movie_id = result["id"]
+
+#             # 영화 상세 정보 가져오기
+#             detail_url = f"{TMDB_BASE_URL}/movie/{movie_id}"
+#             detail_params = {
+#                 "api_key": TMDB_API_KEY,
+#                 "language": "ko-KR",
+#             }
+#             detail_response = requests.get(detail_url, params=detail_params)
+#             detail_data = detail_response.json()
+
+#             # 영화 정보 추가
+#             movie_info.update({
+#                 "poster": f"https://image.tmdb.org/t/p/w500{result['poster_path']}" if result.get('poster_path') else None,
+#                 "overview": result.get("overview", "줄거리 정보가 없습니다."),
+#                 "vote_average": round(result.get("vote_average", 0), 1),
+#                 "genres": [genre["name"] for genre in detail_data.get("genres", [])],
+#                 "runtime": detail_data.get("runtime"),
+#                 "original_title": detail_data.get("original_title"),
+#                 "release_date": detail_data.get("release_date"),
+#             })
+
+#             # 스틸컷 가져오기
+#             stills_url = f"{TMDB_BASE_URL}/movie/{movie_id}/images"
+#             stills = requests.get(stills_url, params={"api_key": TMDB_API_KEY})
+
+#             if stills.status_code == 200:
+#                 stills_data = stills.json()
+#                 movie_info["stills"] = [
+#                     f"https://image.tmdb.org/t/p/original{img['file_path']}"
+#                     for img in stills_data.get("backdrops", [])[:5]  # 최대 5개
+#                 ]
+
+#             # 출연진 정보 가져오기
+#             credits_url = f"{TMDB_BASE_URL}/movie/{movie_id}/credits"
+#             credits = requests.get(credits_url, params={"api_key": TMDB_API_KEY})
+
+#             if credits.status_code == 200:
+#                 credits_data = credits.json()
+#                 movie_info["cast"] = [
+#                     {
+#                         "name": cast["name"],
+#                         "character": cast["character"],
+#                         "profile_path": f"https://image.tmdb.org/t/p/w185{cast['profile_path']}" if cast.get('profile_path') else None
+#                     }
+#                     for cast in credits_data.get("cast", [])[:5]  # 주요 출연진 5명
+#                 ]
+#             found = True
+
+#     # TMDB에서 검색 결과가 없는 경우
+#     if not found:
+#         movie_info.update({
+#             "poster": None,
+#             "overview": "정보를 찾을 수 없습니다.",
+#             "vote_average": 0,
+#             "genres": [],
+#             "runtime": None,
+#             "original_title": None,
+#             "release_date": None,
+#             "stills": [],
+#             "cast": [],
+#         })
+
+#     return Response(movie_info)
 

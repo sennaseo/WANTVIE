@@ -9,6 +9,56 @@ class Genre(models.Model):
     def __str__(self):
         return self.name
 
+class Playlist(models.Model):
+    PLAYLIST_TYPES = [
+        ('GENRE', '장르별'),
+        ('SHORT', '단편영화'),
+        ('NEW', '신작'),
+        ('NEW_GENRE', '장르별 신작'),
+        ('NEW_THRILLER', '공포/미스터리/스릴러/범죄 신작'),
+        ('NEW_FANTASY', '판타지/SF 신작'),
+        ('NEW_WAR', '전쟁/역사 신작'),
+        ('NEW_ANIMATION', '애니메이션/모험 신작'),
+        ('WEATHER', '날씨별'),
+        ('WEATHER_DETAIL', '상세 날씨별'),
+    ]
+
+    WEATHER_TYPES = [
+        ('CLEAR', '맑음'),
+        ('CLOUDS', '흐림'),
+        ('RAIN', '비'),
+        ('SNOW', '눈'),
+        ('DRIZZLE', '이슬비'),
+        ('THUNDERSTORM', '천둥번개'),
+        ('MIST', '안개'),
+        ('DUST', '미세먼지'),
+    ]
+
+    title = models.CharField(max_length=200)
+    description = models.TextField(blank=True)
+    playlist_type = models.CharField(max_length=20, choices=PLAYLIST_TYPES)
+    weather_type = models.CharField(
+        max_length=20, 
+        choices=WEATHER_TYPES, 
+        null=True, 
+        blank=True
+    )
+    genre = models.ForeignKey(Genre, on_delete=models.SET_NULL, null=True, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+    is_active = models.BooleanField(default=True)
+    creator = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        related_name='created_playlists'
+    )
+
+    class Meta:
+        ordering = ['-created_at']
+
+    def __str__(self):
+        return f"{self.title} ({self.get_playlist_type_display()})"
 
 class Movie(models.Model):
     movie_id = models.IntegerField(unique=True)
@@ -17,10 +67,16 @@ class Movie(models.Model):
     poster_path = models.TextField(null=True, blank=True)
     release_date = models.DateField()
     vote_average = models.FloatField(null=True)
+    runtime = models.IntegerField(null=True, blank=True)
+    playlist_order = models.IntegerField(default=0)
     like_users = models.ManyToManyField(
         settings.AUTH_USER_MODEL, related_name="like_movies"
     )
     genres = models.ManyToManyField(Genre)
+    playlists = models.ManyToManyField(Playlist, related_name='movies')
+
+    class Meta:
+        ordering = ['playlist_order']
 
     def __str__(self):
         return self.title

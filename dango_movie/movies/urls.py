@@ -2,30 +2,14 @@ from django.urls import path
 from . import views
 
 urlpatterns = [
-    # 박스오피스(DB저장)
-    path("boxoffice/", views.daily_boxoffice, name="daily_boxoffice"),
-    path("boxoffice/<int:movie_id>/", views.boxoffice_detail, name="movie_detail"),
+    # 장르
+    path("genres/", views.genre_list, name="genre_list"),
 
     # 플레이 리스트
+    path("boxoffice/", views.daily_boxoffice, name="daily_boxoffice"),
+    # path("boxoffice/<int:movie_id>/", views.boxoffice_detail, name="movie_detail"),
     path("short/", views.short_movies, name="short_movies"),
     path("recommend/", views.recommend_movies, name="recommend_movies"),
-
-
-    # 배우 리스트
-    path("actors/", views.actors, name="actors"),
-    path("actors/<int:actor_id>/", views.actor_movies, name="actor_movies"),
-    path("actors/<int:actor_id>/like/", views.toggle_like_actor, name="toggle_like_actor"),
-    path('actors/liked/', views.liked_actors, name='liked_actors'),
-
-    # 영화 상세 페이지
-    path("movies/<int:movie_id>/", views.movie_detail, name="movie_detail"),
-    path("movies/<int:movie_id>/like/", views.toggle_like_movie, name="toggle_like_movie"),
-    path('movies/liked/', views.liked_movies, name='liked_movies'),
-
-
-    # 날씨 플레이 리스트
-    path("movies/weather/<str:weather>/",views.weather_movies, name="weather_movies"),
-    path("daily_weather_movies/", views.daily_weather_movies, name="daily_weather_movies"),
 
     # 신작, 개봉 예정 영화 리스트
     path("new_movies/", views.new_movies, name="new_movies"),
@@ -37,10 +21,26 @@ urlpatterns = [
     path("new_war_movies/", views.new_war_movies, name="new_war_movies"),
     path("new_animation_movies/", views.new_animation_movies, name="new_animation_movies"),
 
+    # 날씨 플레이 리스트
+    path("movies/weather/<str:weather>/",views.weather_movies, name="weather_movies"),
+    path("daily_weather_movies/", views.daily_weather_movies, name="daily_weather_movies"),
 
-    # 장르
-    path("genres/", views.genre_list, name="genre_list"),
-    path('genres/<int:genre_id>/movies/', views.movies_by_genre, name='movies_by_genre'),
+    # 배우 리스트, 좋아요
+    path("actors/", views.actors, name="actors"),
+    path("actors/<int:actor_id>/", views.actor_movies, name="actor_movies"),
+    path("actors/<int:actor_id>/like/", views.toggle_like_actor, name="toggle_like_actor"),
+    path('actors/liked/', views.liked_actors, name='liked_actors'),
+
+
+
+    # 플레이 리스트 좋아요
+    path("playlists/<int:playlist_id>/like/", views.toggle_like_playlist, name="toggle_like_playlist"),
+     path("playlists/liked/", views.liked_playlists, name='liked_playlists'),
+
+    # 영화 상세 페이지, 좋아요
+    path("movies/<int:movie_id>/", views.movie_detail, name="movie_detail"),
+    path("movies/<int:movie_id>/like/", views.toggle_like_movie, name="toggle_like_movie"),
+    path('movies/liked/', views.liked_movies, name='liked_movies'),
 
     # 리뷰 생성, 수정, 삭제
     path('movies/<int:movie_id>/create_review/', views.create_review, name='create_review'),
