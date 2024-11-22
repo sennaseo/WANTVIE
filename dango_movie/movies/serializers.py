@@ -1,5 +1,5 @@
 from rest_framework import serializers
-from .models import Movie, Review, Comment, Actor
+from .models import Movie, Review, Comment, Actor, Playlist
 from django.contrib.auth import get_user_model
 
 
@@ -81,4 +81,164 @@ class ReviewWithCommentsSerializer(ReviewSerializer):
     
     class Meta(ReviewSerializer.Meta):
         fields = ReviewSerializer.Meta.fields + ['comments']
+
+
+
+
+
+
+
+
+
+
+
+
+class MovieSearchSerializer(serializers.ModelSerializer):
+    """
+    영화 검색 결과를 위한 Serializer
+    """
+    genre_names = serializers.SerializerMethodField()
     
+    class Meta:
+        model = Movie
+        fields = [
+            'movie_id',
+            'title',
+            'overview',
+            'poster_path',
+            'release_date',
+            'vote_average',
+            'genre_names'
+        ]
+    
+    def get_genre_names(self, obj):
+        return [genre.name for genre in obj.genres.all()]
+
+class MovieListSerializer(serializers.ModelSerializer):
+    """
+    플레이리스트 내 영화 목록을 위한 간단한 Serializer
+    """
+    genre_names = serializers.SerializerMethodField()
+    
+    class Meta:
+        model = Movie
+        fields = [
+            'movie_id',
+            'title',
+            'poster_path',
+            'release_date',
+            'vote_average',
+            'genre_names',
+            'playlist_order'
+        ]
+    
+    def get_genre_names(self, obj):
+        return [genre.name for genre in obj.genres.all()]
+
+class PlaylistListSerializer(serializers.ModelSerializer):
+    """
+    플레이리스트 목록 조회를 위한 Serializer
+    """
+    movie_count = serializers.SerializerMethodField()
+    creator_name = serializers.CharField(source='creator.username', read_only=True)
+    thumbnail = serializers.SerializerMethodField()
+    
+    class Meta:
+        model = Playlist
+        fields = [
+            'id',
+            'title',
+            'description',
+            'creator_name',
+            'created_at',
+            'movie_count',
+            'thumbnail'
+        ]
+    
+    def get_movie_count(self, obj):
+        return obj.movies.count()
+    
+    def get_thumbnail(self, obj):
+        # 첫 번째 영화의 포스터를 썸네일로 사용
+        first_movie = obj.movies.first()
+        return first_movie.poster_path if first_movie else None
+
+class PlaylistDetailSerializer(serializers.ModelSerializer):
+    """
+    플레이리스트 상세 정보를 위한 Serializer
+    """
+    movies = serializers.SerializerMethodField()
+    creator_name = serializers.CharField(source='creator.username', read_only=True)
+    
+    class Meta:
+        model = Playlist
+        fields = [
+            'id',
+            'title',
+            'description',
+            'creator_name',
+            'created_at',
+            'updated_at',
+            'movies'
+        ]
+    
+    def get_movies(self, obj):
+        movies = obj.movies.all().order_by('playlist_order')
+        return MovieListSerializer(movies, many=True).data
+
+class PlaylistCreateSerializer(serializers.ModelSerializer):
+    """
+    플레이리스트 생성 및 수정을 위한 Serializer
+    """
+    movies = serializers.PrimaryKeyRelatedField(
+        many=True,
+        queryset=Movie.objects.all(),
+        required=False
+    )
+    
+    class Meta:
+        model = Playlist
+        fields = [
+            'title',
+            'description',
+            'movies'
+        ]
+    
+    def validate_title(self, value):
+        if len(value.strip()) == 0:
+            raise serializers.ValidationError("제목은 비워둘 수 없습니다.")
+        return value
+    
+    def create(self, validated_data):
+        movies = validated_data.pop('movies', [])
+        playlist = Playlist.objects.create(**validated_data)
+        
+        # 영화들을 순서대로 추가
+        for index, movie in enumerate(movies):
+            playlist.movies.add(
+                movie,
+                through_defaults={'playlist_order': index}
+            )
+        
+        return playlist
+    
+    def update(self, instance, validated_data):
+        movies = validated_data.pop('movies', None)
+        
+        # 기본 필드 업데이트
+        for attr, value in validated_data.items():
+            setattr(instance, attr, value)
+        instance.save()
+        
+        # 영화 목록이 전달된 경우 업데이트
+        if movies is not None:
+            # 기존 영화 연결 제거
+            instance.movies.clear()
+            # 새로운 영화들을 순서대로 추가
+            for index, movie in enumerate(movies):
+                instance.movies.add(
+                    movie,
+                    through_defaults={'playlist_order': index}
+                )
+        
+        return instance

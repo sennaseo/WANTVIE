@@ -1,14 +1,15 @@
 from rest_framework.response import Response
-from rest_framework import status
+from rest_framework import status, generics, filters
 from datetime import datetime, timedelta
 from .models import Movie, Review, Comment, Genre, Actor, Playlist
-from .serializers import ReviewSerializer, ReviewWithCommentsSerializer, CommentSerializer, ReviewSerializer, MovieSerializer, ActorSerializer
+from .serializers import ReviewSerializer, ReviewWithCommentsSerializer, CommentSerializer, ReviewSerializer, MovieSerializer, ActorSerializer, MovieSearchSerializer, PlaylistListSerializer, PlaylistDetailSerializer, PlaylistCreateSerializer  
 
 # permission Decorators
 from rest_framework.decorators import permission_classes, api_view
 from rest_framework.permissions import IsAuthenticated, AllowAny
 from django.shortcuts import get_object_or_404, get_list_or_404
-import requests
+from django.db.models import Q
+import requests 
 import random
 from django.conf import settings
 from dotenv import load_dotenv
@@ -24,27 +25,105 @@ WEATHER_API_KEY = settings.WEATHER_API_KEY
 TMDB_BASE_URL = "https://api.themoviedb.org/3"
 KOBIS_BASE_URL = "http://www.kobis.or.kr/kobisopenapi/webservice/rest/boxoffice/searchDailyBoxOfficeList.json"
 
-#  제목(로마자) 변형
+
+# #  제목(로마자) 변형
+# def modify_title(title):
+#     """영화 제목 변형"""
+#     # 숫자 변환 (로마자 -> 숫자)
+#     title_variations = [title]  # 원본 제목
+
+#     # 로마자 숫자 변환
+#     if "Ⅰ" in title:
+#         title_variations.append(title.replace("Ⅰ", "1"))
+#         title_variations.append(title.replace("Ⅰ", "I"))
+#     if "Ⅱ" in title:
+#         title_variations.append(title.replace("Ⅱ", "2"))
+#         title_variations.append(title.replace("Ⅱ", "II"))
+#     if "Ⅲ" in title:
+#         title_variations.append(title.replace("Ⅲ", "3"))
+#         title_variations.append(title.replace("Ⅲ", "III"))
+
+#     # 콜론 제거 버전 추가
+#     if ":" in title:
+#         title_variations.append(title.split(":")[0])
+
+#     return title_variations
+
 def modify_title(title):
-    """영화 제목 변형"""
-    # 숫자 변환 (로마자 -> 숫자)
+    """
+    영화 제목 변형 - 로마자 <-> 숫자 변환 및 부가적인 변형을 처리
+    
+    Args:
+        title (str): 원본 영화 제목
+    
+    Returns:
+        list: 변형된 제목들의 리스트
+    """
     title_variations = [title]  # 원본 제목
-
-    # 로마자 숫자 변환
-    if "Ⅰ" in title:
-        title_variations.append(title.replace("Ⅰ", "1"))
-        title_variations.append(title.replace("Ⅰ", "I"))
-    if "Ⅱ" in title:
-        title_variations.append(title.replace("Ⅱ", "2"))
-        title_variations.append(title.replace("Ⅱ", "II"))
-    if "Ⅲ" in title:
-        title_variations.append(title.replace("Ⅲ", "3"))
-        title_variations.append(title.replace("Ⅲ", "III"))
-
+    
+    # 로마자 -> 숫자 매핑
+    roman_to_number = {
+        "Ⅰ": ["1", "I"],
+        "Ⅱ": ["2", "II"],
+        "Ⅲ": ["3", "III"],
+        "Ⅳ": ["4", "IV"],
+        "Ⅴ": ["5", "V"],
+        "Ⅵ": ["6", "VI"],
+        "Ⅶ": ["7", "VII"],
+        "Ⅷ": ["8", "VIII"],
+        "Ⅸ": ["9", "IX"],
+        "Ⅹ": ["10", "X"]
+    }
+    
+    # 숫자 -> 로마자 매핑
+    number_to_roman = {
+        "1": ["Ⅰ", "I"],
+        "2": ["Ⅱ", "II"],
+        "3": ["Ⅲ", "III"],
+        "4": ["Ⅳ", "IV"],
+        "5": ["Ⅴ", "V"],
+        "6": ["Ⅵ", "VI"],
+        "7": ["Ⅶ", "VII"],
+        "8": ["Ⅷ", "VIII"],
+        "9": ["Ⅸ", "IX"],
+        "10": ["Ⅹ", "X"]
+    }
+    
+    # 로마자 -> 숫자 변환
+    for roman, numbers in roman_to_number.items():
+        if roman in title:
+            for number in numbers:
+                title_variations.append(title.replace(roman, number))
+    
+    # 숫자 -> 로마자 변환
+    for number, romans in number_to_roman.items():
+        if number in title:
+            for roman in romans:
+                # 숫자가 단독으로 있는 경우에만 변환
+                # 예: "2" -> "Ⅱ", but "2022" 는 변환하지 않음
+                if number in title.split():
+                    title_variations.append(title.replace(number, roman))
+    
     # 콜론 제거 버전 추가
     if ":" in title:
-        title_variations.append(title.split(":")[0])
-
+        base_title = title.split(":")[0].strip()
+        title_variations.append(base_title)
+        
+        # 콜론이 제거된 버전에 대해서도 숫자/로마자 변환 적용
+        for roman, numbers in roman_to_number.items():
+            if roman in base_title:
+                for number in numbers:
+                    title_variations.append(base_title.replace(roman, number))
+        
+        for number, romans in number_to_roman.items():
+            if number in base_title:
+                for roman in romans:
+                    if number in base_title.split():
+                        title_variations.append(base_title.replace(number, roman))
+    
+    # 중복 제거 및 빈 문자열 제거
+    title_variations = list(set(filter(None, title_variations)))
+    
     return title_variations
 
 # 장르 리스트
@@ -99,52 +178,65 @@ def daily_boxoffice(request):
         boxoffice_movies = []
         
         for movie in kobis_response["boxOfficeResult"]["dailyBoxOfficeList"]:
-            # TMDB에서 영화 검색
-            tmdb_response = requests.get(
-                f"{TMDB_BASE_URL}/search/movie",
-                params={
-                    "api_key": TMDB_API_KEY,
-                    "query": movie["movieNm"],
-                    "language": "ko-KR"
-                }
-            ).json()
+            movie_found = False
+            original_title = movie["movieNm"]
             
-            if tmdb_response.get("results"):
-                tmdb_data = tmdb_response["results"][0]
-                
-                # Movie 객체 생성/업데이트 (release_date 추가)
-                movie_obj, _ = Movie.objects.get_or_create(
-                    movie_id=tmdb_data["id"],
-                    defaults={
-                        "title": movie["movieNm"],
-                        "overview": tmdb_data.get("overview", ""),
-                        "poster_path": tmdb_data.get("poster_path"),
-                        "vote_average": tmdb_data.get("vote_average", 0),
-                        "release_date": datetime.strptime(
-                            tmdb_data.get("release_date") or "2024-01-01", 
-                            "%Y-%m-%d"
-                        ).date()
+            # 제목 변형 목록 생성
+            title_variations = modify_title(original_title)
+            
+            # 각 제목 변형에 대해 TMDB 검색 시도
+            for title in title_variations:
+                if movie_found:
+                    break
+                    
+                tmdb_response = requests.get(
+                    f"{TMDB_BASE_URL}/search/movie",
+                    params={
+                        "api_key": TMDB_API_KEY,
+                        "query": title,
+                        "language": "ko-KR"
                     }
-                )
+                ).json()
                 
-                # 플레이리스트에 영화 추가
-                playlist.movies.add(movie_obj)
-                
-                # 응답용 데이터 추가
-                boxoffice_movies.append({
-                    "rank": movie["rank"],
-                    "title": movie_obj.title,
-                    "poster": f"https://image.tmdb.org/t/p/w500{movie_obj.poster_path}" if movie_obj.poster_path else None,
-                    "overview": movie_obj.overview,
-                    "vote_average": round(movie_obj.vote_average, 1),
-                    "release_date": movie_obj.release_date
-                })
+                if tmdb_response.get("results"):
+                    movie_found = True
+                    tmdb_data = tmdb_response["results"][0]
+                    
+                    # Movie 객체 생성/업데이트
+                    movie_obj, _ = Movie.objects.get_or_create(
+                        movie_id=tmdb_data["id"],
+                        defaults={
+                            "title": original_title,  # 원본 제목 사용
+                            "overview": tmdb_data.get("overview", ""),
+                            "poster_path": tmdb_data.get("poster_path"),
+                            "vote_average": tmdb_data.get("vote_average", 0),
+                            "release_date": datetime.strptime(
+                                tmdb_data.get("release_date") or "2024-01-01", 
+                                "%Y-%m-%d"
+                            ).date()
+                        }
+                    )
+                    
+                    # 플레이리스트에 영화 추가
+                    playlist.movies.add(movie_obj)
+                    
+                    # 응답용 데이터 추가
+                    boxoffice_movies.append({
+                        "rank": movie["rank"],
+                        "movie_id": movie_obj.movie_id,  # movie_id 추가
+                        "title": movie_obj.title,
+                        "poster": f"https://image.tmdb.org/t/p/w500{movie_obj.poster_path}" if movie_obj.poster_path else None,
+                        "overview": movie_obj.overview,
+                        "vote_average": round(movie_obj.vote_average, 1),
+                        "release_date": movie_obj.release_date
+                    })
             
-            # TMDB에서 찾지 못한 경우
-            else:
+            # 모든 제목 변형으로 검색해도 찾지 못한 경우
+            if not movie_found:
                 boxoffice_movies.append({
                     "rank": movie["rank"],
-                    "title": movie["movieNm"],
+                    "movie_id": None,  # movie_id를 None으로 설정
+                    "title": original_title,
                     "poster": None,
                     "overview": "정보를 찾을 수 없습니다.",
                     "vote_average": 0,
@@ -468,7 +560,7 @@ def new_movies_by_genre(request, genre):
             'region': 'KR',
             'release_date.gte': today.strftime("%Y-%m-%d"),
             'release_date.lte': (today + timedelta(days=90)).strftime("%Y-%m-%d"),
-            'sort_by': 'release_date.desc',
+            'sort_by': 'popularity.desc',
             'with_genres': GENRE_IDS[genre]
         }
     )
@@ -555,7 +647,7 @@ def new_thriller_movies(request):
                 'release_date.gte': today,
                 'release_date.lte': three_months,
                 'with_genres': genre_id,
-                'sort_by': 'release_date.desc'
+                'sort_by': 'popularity.desc',
             }
         )
         
@@ -621,7 +713,7 @@ def new_fantasy_movies(request):
             'release_date.gte': today.strftime("%Y-%m-%d"),
             'release_date.lte': (today + timedelta(days=90)).strftime("%Y-%m-%d"),
             'with_genres': '14|878',  # 판타지(14) 또는 SF(878)
-            'sort_by': 'release_date.desc'
+            'sort_by': 'popularity.desc',
         }
     )
     
@@ -681,7 +773,7 @@ def new_war_movies(request):
             'release_date.gte': today.strftime("%Y-%m-%d"),
             'release_date.lte': (today + timedelta(days=90)).strftime("%Y-%m-%d"),
             'with_genres': '10752|36',  # 전쟁(10752) 또는 역사(36)
-            'sort_by': 'release_date.desc'
+            'sort_by': 'popularity.desc',
         }
     )
     
@@ -741,7 +833,7 @@ def new_animation_movies(request):
             'release_date.gte': today.strftime("%Y-%m-%d"),
             'release_date.lte': (today + timedelta(days=90)).strftime("%Y-%m-%d"),
             'with_genres': '16|12',  # 애니메이션(16) 또는 모험(12)
-            'sort_by': 'release_date.desc'
+            'sort_by': 'popularity.desc',
         }
     )
     
@@ -894,15 +986,14 @@ def weather_movies(request, weather):
     try:
         # 1. 날씨별 장르 매핑
         weather_data = {
-            'clear': {'genres': [35, 12], 'message': "맑은 날엔 코미디와 모험 영화!"},       # 코미디, 모험
-            'clouds': {'genres': [9648, 80], 'message': "흐린 날엔 미스터리와 범죄 영화!"},  # 미스터리, 범죄
-            'rain': {'genres': [10749, 18], 'message': "비 오는 날엔 로맨스와 드라마!"},     # 로맨스, 드라마
-            'snow': {'genres': [14, 878], 'message': "눈 오는 날엔 판타지와 SF 영화!"},      # 판타지, SF
-            'drizzle': {'genres': [10402], 'message': "이슬비에는 음악 영화!"},               # 음악
+            'clear': {'genres': [35, 12], 'message': "맑은 날엔 코미디와 모험 영화!"}, # 코미디, 모험
+            'clouds': {'genres': [9648, 80], 'message': "흐린 날엔 미스터리와 범죄 영화!"}, # 미스터리, 범죄
+            'rain': {'genres': [10749, 18], 'message': "비 오는 날엔 로맨스와 드라마!"}, # 로맨스, 드라마
+            'snow': {'genres': [14, 878], 'message': "눈 오는 날엔 판타지와 SF 영화!"}, # 판타지, SF
+            'drizzle': {'genres': [10402, 10749], 'message': "이슬비에는 음악과 로맨스 영화!"}, # 음악, 로맨스
             'thunderstorm': {'genres': [27, 53], 'message': "천둥번개가 칠 땐 공포와 스릴러 영화!"}, # 공포, 스릴러
             'mist': {'genres': [9648, 27], 'message': "안개 낀 날엔 미스터리와 공포 영화!"}, # 미스터리, 공포
             'dust': {'genres': [28, 37], 'message': "흙먼지 날리는 날엔 액션과 서부 영화!"} # 액션, 서부
-        
         }
 
         if weather.lower() not in weather_data:
@@ -1378,6 +1469,197 @@ def user_reviews_with_comments(request):
 
 
 
+
+# TMDB API를 통해 영화 검색 및 데이터 저장
+def fetch_tmdb_movie_data(title):
+   """
+   TMDB API에서 영화 정보 가져오기
+   """
+   if not TMDB_API_KEY:
+       print("TMDB API 키가 설정되지 않았습니다.")
+       return []
+
+   search_url = f"{TMDB_BASE_URL}/search/movie"
+   search_params = {
+       'api_key': TMDB_API_KEY,
+       'query': title,
+       'language': 'ko-KR',
+       'page': 1
+   }
+   
+   try:
+       print(f"TMDB 검색 시작: {title}")
+       search_response = requests.get(search_url, params=search_params)
+       search_response.raise_for_status()
+       movies_data = search_response.json().get('results', [])
+       
+       if not movies_data:
+           return []
+       
+       print(f"검색된 영화 수: {len(movies_data)}")
+       saved_movies = []
+       
+       # 상위 5개만 처리
+       for movie_data in movies_data[:5]:
+           movie_id = movie_data['id']
+           
+           # 이미 DB에 있는지 확인
+           existing_movie = Movie.objects.filter(movie_id=movie_id).first()
+           if existing_movie:
+               saved_movies.append(existing_movie)
+               continue
+           
+           # 영화 상세 정보 가져오기
+           detail_url = f"{TMDB_BASE_URL}/movie/{movie_id}"
+           detail_params = {
+               'api_key': TMDB_API_KEY,
+               'language': 'ko-KR'
+           }
+           
+           detail_response = requests.get(detail_url, params=detail_params)
+           detail_response.raise_for_status()
+           movie_details = detail_response.json()
+           
+           print(f"영화 상세 정보 가져옴: {movie_details.get('title')}")
+           
+           # 장르 처리 - bulk create/update 사용
+           genre_objs = []
+           for genre_data in movie_details.get('genres', []):
+               genre_objs.append(Genre(
+                   id=genre_data['id'],
+                   name=genre_data['name']
+               ))
+           Genre.objects.bulk_create(genre_objs, ignore_conflicts=True)
+           
+           # 영화 저장
+           movie = Movie.objects.create(
+               movie_id=movie_details['id'],
+               title=movie_details['title'],
+               overview=movie_details.get('overview', ''),
+               poster_path=movie_details.get('poster_path', ''),
+               release_date=movie_details.get('release_date'),
+               vote_average=movie_details.get('vote_average', 0.0),
+               runtime=movie_details.get('runtime', 0)
+           )
+           
+           # 장르 연결
+           genre_ids = [genre['id'] for genre in movie_details.get('genres', [])]
+           movie.genres.set(genre_ids)
+           
+           saved_movies.append(movie)
+           print(f"영화 생성됨: {movie.title}")
+           
+       return saved_movies
+       
+   except requests.RequestException as e:
+       print(f"TMDB API 오류: {str(e)}")
+       return []
+
+# 영화 검색
+# 영화 검색 예시
+    # GET /movies/search/?query=인터스텔라  # 제목/개요에서 '인터스텔라' 검색
+@api_view(['GET'])
+@permission_classes([IsAuthenticated])
+def movie_search(request):
+   """영화 검색 및 필터링"""
+   search_query = request.GET.get('query', '')
+   
+   print(f"검색 요청 - 검색어: {search_query}")
+   
+   # 검색어가 없으면 바로 최신 영화 반환
+   if not search_query:
+       movies = Movie.objects.all().order_by('-release_date')[:10]
+       serializer = MovieSearchSerializer(movies, many=True)
+       return Response(serializer.data)
+   
+   # 1. DB에서 먼저 검색 (원본 검색어로만)
+   movies = Movie.objects.filter(
+       Q(title__icontains=search_query) | 
+       Q(overview__icontains=search_query)
+   )
+   
+   # DB에 결과가 없으면 TMDB 검색
+   if not movies.exists():
+       print("DB에서 결과를 찾지 못해 TMDB 검색 시작")
+       movies = fetch_tmdb_movie_data(search_query)
+
+   # 결과 반환
+   serializer = MovieSearchSerializer(movies, many=True)
+   result_data = serializer.data
+   print(f"최종 검색 결과 수: {len(result_data)}")
+   return Response(result_data)
+
+# 커스텀 플레이 리스트 조회, 생성
+@api_view(['GET', 'POST'])
+@permission_classes([IsAuthenticated])
+def playlist_list_or_create(request):
+    """
+    GET: 사용자의 커스텀 플레이리스트 목록 조회
+    POST: 새로운 커스텀 플레이리스트 생성
+    """
+    if request.method == 'GET':
+        # 검색, 정렬 파라미터 처리
+        search_query = request.GET.get('search', '')
+        ordering = request.GET.get('ordering', '-created_at')
+        
+        playlists = Playlist.objects.filter(
+            creator=request.user,
+            playlist_type='CUSTOM',
+            is_active=True
+        )
+        
+        if search_query:
+            playlists = playlists.filter(
+                Q(title__icontains=search_query) |
+                Q(description__icontains=search_query)
+            )
+        
+        playlists = playlists.order_by(ordering)
+        serializer = PlaylistListSerializer(playlists, many=True)
+        return Response(serializer.data)
+    
+    elif request.method == 'POST':
+        serializer = PlaylistCreateSerializer(data=request.data)
+        if serializer.is_valid():
+            serializer.save(
+                creator=request.user,
+                playlist_type='CUSTOM'
+            )
+            return Response(serializer.data, status=status.HTTP_201_CREATED)
+        return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
+
+# 플레이 리스트 상세정보 조회, 수정, 삭제
+@api_view(['GET', 'PUT', 'DELETE'])
+@permission_classes([IsAuthenticated])
+def playlist_detail(request, playlist_id):
+    """
+    GET: 플레이리스트 상세 정보 조회
+    PUT: 플레이리스트 수정
+    DELETE: 플레이리스트 삭제 (soft delete)
+    """
+    playlist = get_object_or_404(
+        Playlist,
+        id=playlist_id,
+        creator=request.user,
+        playlist_type='CUSTOM',
+        is_active=True
+    )
+    
+    if request.method == 'GET':
+        serializer = PlaylistDetailSerializer(playlist)
+        return Response(serializer.data)
+    
+    elif request.method == 'PUT':
+        serializer = PlaylistCreateSerializer(playlist, data=request.data)
+        if serializer.is_valid():
+            serializer.save()
+            return Response(serializer.data)
+        return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
+    
+    elif request.method == 'DELETE':
+        playlist.is_active = False
+        playlist.save()
+        return Response(status=status.HTTP_204_NO_CONTENT)
 
 
 # # 박스오피스 디테일(영화진흥위원회 API사용)

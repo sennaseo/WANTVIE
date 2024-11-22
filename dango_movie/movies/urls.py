@@ -54,4 +54,10 @@ urlpatterns = [
     path('movies/<int:movie_id>/reviews_comments/', views.movie_reviews_with_comments, name='movie_reviews_with_comments'),
     path('user/reviews_comments/', views.user_reviews_with_comments, name='user_reviews_with_comments'),
 
+    # 커스텀 플레이 리스트
+    # 영화 검색 예시
+    # GET /movies/search/?query=인터스텔라  # 제목/개요에서 '인터스텔라' 검색
+    path('movies/search/', views.movie_search, name='movie_search'),
+    path('custom_playlists/', views.playlist_list_or_create, name='playlist_list_or_create'),
+    path('custom_playlists/<int:playlist_id>/', views.playlist_detail, name='playlist_detail'),
 ]
