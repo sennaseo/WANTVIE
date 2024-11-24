@@ -1,67 +1,128 @@
 <template>
-  <Transition name="modal">
-    <div class="modal-overlay" @click.self="$emit('close')">
-      <button class="close-button" @click="$emit('close')">×</button>
-      
-      <div class="modal-strip-container">
-        <div 
-          v-for="(movie, index) in movies" 
-          :key="index"
-          class="modal-strip"
-          :class="{ 
-            'active': currentIndex === index,
-            'prev': index === currentIndex - 1,
-            'next': index === currentIndex + 1
-          }"
-          :style="getStripStyle(index)"
-          @click="handleStripClick(index, movie)"
-        >
-          <div class="strip-inner">
-            <img 
-              :src="movie.poster" 
-              :alt="movie.title"
-              loading="lazy"
-            >
-            <div class="movie-info" v-if="currentIndex === index">
-              <h3>{{ movie.title }}</h3>
-              <p>{{ movie.overview }}</p>
+  <div class="modal-wrapper">
+    <div class="modal-content">
+      <!-- Now Playing Section -->
+      <div class="modal-card">
+        <div class="now-playing-content">
+          <button class="close-button" @click="$emit('close')">×</button>
+          <img src="@/assets/wheel.png" alt="Film wheel" class="film-wheel" />
+          <div class="playing-info">
+            <div class="header">
+              <div class="title-group">
+                <h2>Now Playing</h2>
+                <h3>{{ currentMovie.title }}</h3>
+                <p class="date">{{ currentMovie.release_date }}</p>
+              </div>
+              <p class="runtime">runtime: {{ currentMovie.runtime }}</p>
+            </div>
+            
+            <div class="progress-bar-container">
+              <input 
+                type="range" 
+                min="0"
+                max="100"
+                v-model="progress"
+                class="progress-bar"
+              >
+            </div>
+
+            <div class="media-controls">
+              <button class="control-btn">⟲</button>
+              <button class="control-btn">⋖</button>
+              <button class="control-btn play-pause" @click="togglePlay">
+                {{ isPlaying ? '⏸︎' : '▶' }}
+              </button>
+              <button class="control-btn">⋗</button>
+              <button class="control-btn">↻</button>
             </div>
           </div>
         </div>
       </div>
 
-      <div class="navigation-buttons">
-        <button 
-          class="nav-button prev" 
-          @click="prevSlide"
-          :disabled="currentIndex === 0"
-          v-show="currentIndex > 0"
-          aria-label="이전 이미지"
-        >
-          ‹
-        </button>
-        <button 
-          class="nav-button next" 
-          @click="nextSlide"
-          :disabled="currentIndex === movies.length - 1"
-          v-show="currentIndex < movies.length - 1"
-          aria-label="다음 이미지"
-        >
-          ›
-        </button>
+      <!-- Overview Section -->
+      <div class="modal-card">
+        <div class="overview-content">
+          <button class="close-button" @click="$emit('close')">×</button>
+          <div class="overview-header">
+            <div class="title-group">
+              <h3>{{ currentMovie.title }}</h3>
+              <p class="date">{{ currentMovie.release_date }}</p>
+            </div>
+            <h2 class="overview-title">OVERVIEW</h2>
+          </div>
+          <div class="overview-body">
+            <div class="poster-container">
+              <img 
+                :src="currentMovie.poster" 
+                :alt="currentMovie.title"
+                class="movie-poster"
+              />
+              <img src="@/assets/wheel.png" alt="Film wheel" class="wheel-overlay" />
+            </div>
+            <p class="overview-text">{{ currentMovie.overview }}</p>
+          </div>
+        </div>
+      </div>
+
+      <!-- Playlist Section -->
+      <div class="modal-card">
+        <div class="playlist-content">
+          <div class="playlist-header">
+            <h2>Play Lists</h2>
+            <button class="close-button" @click="$emit('close')">×</button>
+          </div>
+          
+          <div class="playlist-carousel">
+            <button 
+              class="nav-button prev" 
+              @click="prevMovie"
+              :disabled="currentIndex === 0"
+            >‹</button>
+            
+            <div class="playlist-viewport">
+              <div 
+                class="movie-list"
+                :style="{
+                  transform: `translateX(${-currentIndex * (200)}px)`
+                }"
+              >
+                <div
+                  v-for="(movie, index) in movies"
+                  :key="movie.movie_id"
+                  class="movie-card"
+                  :class="{ 'active': index === currentIndex }"
+                >
+                  <div class="rating" v-if="index === currentIndex">⭐️⭐️⭐️</div>
+                  <div class="poster-container">
+                    <img 
+                      :src="movie.poster" 
+                      :alt="movie.title"
+                      class="playlist-poster"
+                    />
+                    <img src="@/assets/wheel.png" alt="Film wheel" class="wheel-mini" />
+                  </div>
+                  <div class="movie-info">
+                    <p class="title">{{ movie.title }}</p>
+                    <p class="date">{{ movie.release_date }}</p>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <button 
+              class="nav-button next" 
+              @click="nextMovie"
+              :disabled="currentIndex === movies.length - 1"
+            >›</button>
+          </div>
+        </div>
       </div>
     </div>
-  </Transition>
+  </div>
 </template>
 
 <script setup>
-import { ref, onMounted, onUnmounted, watch } from 'vue'
-import { useRouter } from 'vue-router'
-import { useMovieStore } from '@/stores/movie'
-
-const router = useRouter()
-const movieStore = useMovieStore()
-const emit = defineEmits(['close'])
+import { ref, computed } from 'vue'
 
 const props = defineProps({
   movies: {
@@ -75,306 +136,355 @@ const props = defineProps({
 })
 
 const currentIndex = ref(props.initial)
-const STRIP_WIDTH = 180
-const EXPANDED_WIDTH = 500 // 펼쳐진 상태의 너비
-const lastClickTime = ref(0)
-const DOUBLE_CLICK_THRESHOLD = 300
+const isPlaying = ref(true)
+const progress = ref(30)
 
-watch(() => props.initial, (newIndex) => {
-  currentIndex.value = newIndex
-})
+const currentMovie = computed(() => props.movies[currentIndex.value])
 
-const getStripStyle = (index) => {
-  const position = index - currentIndex.value
-  let translateX = 0
-  let width = STRIP_WIDTH
-  let opacity = 0.4
-  let scale = 1
-  
-  if (position === 0) {
-    // 활성화된 중앙 스트립
-    width = EXPANDED_WIDTH
-    opacity = 1
-    scale = 1
-    translateX = 0
-  } else if (position < 0) {
-    // 왼쪽 스트립들
-    translateX = -EXPANDED_WIDTH/2 - (Math.abs(position) - 1) * (STRIP_WIDTH + 20) - STRIP_WIDTH
-    opacity = 0.4 - Math.abs(position) * 0.1
-    scale = 0.95
-  } else {
-    // 오른쪽 스트립들
-    translateX = EXPANDED_WIDTH/2 + (position - 1) * (STRIP_WIDTH + 20) + STRIP_WIDTH
-    opacity = 0.4 - Math.abs(position) * 0.1
-    scale = 0.95
-  }
-  
-  return {
-    transform: `translateX(calc(-50% + ${translateX}px)) scale(${scale})`,
-    width: `${width}px`,
-    zIndex: 10 - Math.abs(position),
-    opacity
-  }
+const togglePlay = () => {
+  isPlaying.value = !isPlaying.value
 }
 
-const handleStripClick = (index, movie) => {
-  const currentTime = new Date().getTime()
-  const timeDiff = currentTime - lastClickTime.value
-
-  if (Math.abs(index - currentIndex.value) <= 1) {
-    if (index === currentIndex.value && timeDiff < DOUBLE_CLICK_THRESHOLD) {
-      // overflow 스타일 복구 후 라우터 이동
-      document.body.style.overflow = 'auto'
-      router.push({
-        name: 'MovieDetail',
-        params: { id: String(movie.id) }
-      })
-      emit('close') // 모달도 함께 닫아줍니다
-    } else {
-      currentIndex.value = index
-    }
-  }
-  
-  lastClickTime.value = currentTime
-}
-
-const prevSlide = () => {
+const prevMovie = () => {
   if (currentIndex.value > 0) {
     currentIndex.value--
   }
 }
 
-const nextSlide = () => {
+const nextMovie = () => {
   if (currentIndex.value < props.movies.length - 1) {
     currentIndex.value++
   }
 }
-
-const handleKeydown = (e) => {
-  if (['ArrowLeft', 'ArrowRight', 'Escape'].includes(e.key)) {
-    e.preventDefault()
-  }
-  
-  if (e.key === 'ArrowLeft') {
-    prevSlide()
-  } else if (e.key === 'ArrowRight') {
-    nextSlide()
-  } else if (e.key === 'Escape') {
-    emit('close')
-  }
-}
-
-onMounted(() => {
-  document.addEventListener('keydown', handleKeydown)
-})
-
-onUnmounted(() => {
-  document.addEventListener('keydown', handleKeydown)
-  document.body.style.overflow = 'auto'
-})
 </script>
 
 <style scoped>
-.modal-overlay {
+.modal-wrapper {
   position: fixed;
   top: 0;
   left: 0;
   right: 0;
   bottom: 0;
   background: rgb(18, 18, 18);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  z-index: 1000;
+  overflow-y: auto;
+  z-index: 50;
 }
 
-.modal-strip-container {
-  position: relative;
-  height: 80vh;
-  width: 100%;
+.modal-content {
   display: flex;
-  align-items: center;
-  justify-content: center;
+  flex-direction: column;
+  gap: 0.75rem;
+  max-width: 700px;
+  margin: 2rem auto;
+  padding: 0 1rem;
+}
+
+.modal-card {
+  background: #2A2A2A;
+  border-radius: 12px;
+  position: relative;
+  width: 100%;
+}
+
+/* Now Playing Section */
+.now-playing-content {
+  position: relative;
+  padding: 1.5rem 1.5rem 1.5rem 11rem;
+  min-height: 160px;
+}
+
+.film-wheel {
+  position: absolute;
+  left: 1.5rem;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 140px;
+  height: 140px;
+  object-fit: contain;
+}
+
+.header {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  color: white;
+  margin-bottom: 1.5rem;
+}
+
+.title-group h2 {
+  font-size: 0.85rem;
+  opacity: 0.8;
+  margin-bottom: 0.25rem;
+}
+
+.title-group h3 {
+  font-size: 1.25rem;
+  margin-bottom: 0.25rem;
+}
+
+.date {
+  color: rgba(255, 255, 255, 0.6);
+  font-size: 0.9rem;
+}
+
+.runtime {
+  color: rgba(255, 255, 255, 0.6);
+  font-size: 0.85rem;
+}
+
+.progress-bar-container {
+  margin: 1.5rem 0;
+}
+
+.progress-bar {
+  width: 100%;
+  height: 3px;
+  -webkit-appearance: none;
+  background: rgba(255, 255, 255, 0.1);
+  border-radius: 2px;
+  outline: none;
   overflow: hidden;
 }
 
-.modal-strip {
-  position: absolute;
-  height: 80vh;
-  width: 180px;
-  left: 50%;
-  transition: all 0.6s cubic-bezier(0.4, 0, 0.2, 1);
-  will-change: transform, width, opacity;
+.progress-bar::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  width: 0;
+  height: 0;
+}
+
+.media-controls {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 2rem;
+}
+
+.control-btn {
+  background: none;
+  border: none;
+  color: white;
+  font-size: 1.25rem;
   cursor: pointer;
+  opacity: 0.8;
+  padding: 0.25rem;
 }
 
-.modal-strip.active {
-  cursor: default;
-  height: 80vh;
+.play-pause {
+  width: 2.5rem;
+  height: 2.5rem;
+  border: 2px solid white;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
 }
 
-.modal-strip.prev,
-.modal-strip.next {
-  z-index: 9;
+/* Overview Section */
+.overview-content {
+  padding: 1.5rem;
+  color: white;
 }
 
-.strip-inner {
-  height: 100%;
-  width: 100%;
+.overview-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  margin-bottom: 1.5rem;
+}
+
+.overview-body {
+  display: flex;
+  gap: 2rem;
+}
+
+.poster-container {
   position: relative;
-  overflow: hidden;
-  border-radius: 4px;
-  transition: all 0.6s cubic-bezier(0.4, 0, 0.2, 1);
+  width: 140px;
+  flex-shrink: 0;
 }
 
-.strip-inner::after {
-  content: '';
+.movie-poster {
+  width: 100%;
+  border-radius: 8px;
+}
+
+.wheel-overlay {
   position: absolute;
-  bottom: 0;
+  right: -1.5rem;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 3rem;
+  height: 3rem;
+  object-fit: contain;
+}
+
+.overview-text {
+  flex: 1;
+  line-height: 1.5;
+  opacity: 0.8;
+  font-size: 0.9rem;
+  white-space: pre-line;
+}
+
+/* Playlist Section */
+.playlist-content {
+  padding: 1.5rem;
+  color: white;
+}
+
+.playlist-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 1.5rem;
+}
+
+.playlist-header h2 {
+  font-size: 1.25rem;
+}
+
+.playlist-carousel {
+  position: relative;
+  padding: 1.5rem 0;
+}
+
+.playlist-viewport {
+  overflow: hidden;
+  margin: 0 2.5rem;
+}
+
+.movie-list {
+  display: flex;
+  gap: 60px;
+  transition: transform 0.5s cubic-bezier(0.4, 0, 0.2, 1);
+  padding: 0 calc(50% - 60px);
+}
+
+.movie-card {
+  position: relative;
+  width: 140px;
+  transition: all 0.5s cubic-bezier(0.4, 0, 0.2, 1);
+  flex-shrink: 0;
+  opacity: 0.6;
+  transform: scale(0.9);
+}
+
+.movie-card.active {
+  opacity: 1;
+  transform: scale(1.1);
+}
+
+.rating {
+  position: absolute;
+  top: -1.5rem;
   left: 0;
   right: 0;
-  height: 75%;  /* 그라데이션 높이 증가 */
-  background: linear-gradient(
-    to bottom,
-    transparent 0%,
-    rgba(0, 0, 0, 0.5) 30%,
-    rgba(0, 0, 0, 0.85) 60%,
-    rgba(0, 0, 0, 0.95) 100%
-  );
-  opacity: 1; /* opacity를 1로 변경 */
-  transition: opacity 0.6s ease;
-  pointer-events: none;
+  text-align: center;
 }
 
-.modal-strip.active .strip-inner::after {
-  opacity: 1;
-}
-
-.strip-inner img {
-  height: 100%;
+.playlist-poster {
   width: 100%;
-  object-fit: cover;
-  filter: grayscale(100%);
-  transition: all 0.6s cubic-bezier(0.4, 0, 0.2, 1);
+  border-radius: 8px;
 }
 
-.modal-strip.active .strip-inner img {
-  filter: grayscale(0%);
-  box-shadow: 0 0 30px rgba(0, 0, 0, 0.5);
+.wheel-mini {
+  position: absolute;
+  right: -1rem;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 2rem;
+  height: 2rem;
+  object-fit: contain;
 }
 
 .movie-info {
-  position: absolute;
-  bottom: 0;
-  left: 0;
-  right: 0;
-  padding: 30px;  /* 패딩 증가 */
-  color: white;
-  opacity: 0;
-  transform: translateY(20px);
-  transition: all 0.4s ease;
-  z-index: 2;  /* 그라데이션 위에 표시되도록 */
+  text-align: center;
+  margin-top: 0.75rem;
 }
 
-.modal-strip.active .movie-info {
-  opacity: 1;
-  transform: translateY(0);
+.movie-info .title {
+  font-weight: 500;
+  margin-bottom: 0.25rem;
+  font-size: 0.9rem;
 }
 
-.movie-info h3 {
-  margin: 0 0 15px 0;  /* 마진 증가 */
-  font-size: 1.5rem;
-  font-weight: 600;  /* 폰트 두께 증가 */
-  text-shadow: 0 2px 4px rgba(0, 0, 0, 0.3);  /* 텍스트 그림자 추가 */
-}
-
-.movie-info p {
-  margin: 0;
-  font-size: 1rem;
-  line-height: 1.5;  /* 줄 간격 증가 */
-  opacity: 0.95;  /* 불투명도 증가 */
-  display: -webkit-box;
-  -webkit-line-clamp: 3;
-  -webkit-box-orient: vertical;
-  overflow: hidden;
-  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.3);  /* 텍스트 그림자 추가 */
+.movie-info .date {
+  font-size: 0.8rem;
 }
 
 .close-button {
-  position: fixed;
-  top: 20px;
-  right: 20px;
-  width: 40px;
-  height: 40px;
+  position: absolute;
+  top: 0.75rem;
+  right: 0.75rem;
+  width: 2rem;
+  height: 2rem;
   border-radius: 50%;
-  background: rgba(255, 255, 255, 0.1);
   border: none;
+  background: rgba(255, 255, 255, 0.1);
   color: white;
-  font-size: 24px;
-  cursor: pointer;
-  z-index: 1001;
+  font-size: 1.25rem;
   display: flex;
   align-items: center;
   justify-content: center;
-  transition: background-color 0.3s;
-}
-
-.close-button:hover {
-  background: rgba(255, 255, 255, 0.2);
-}
-
-.navigation-buttons {
-  position: fixed;
-  bottom: 40px;
-  left: 50%;
-  transform: translateX(-50%);
-  display: flex;
-  gap: 20px;
-  z-index: 1001;
+  cursor: pointer;
+  z-index: 10;
 }
 
 .nav-button {
-  width: 40px;
-  height: 40px;
+  position: absolute;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 2rem;
+  height: 2rem;
   border-radius: 50%;
-  background: rgba(255, 255, 255, 0.1);
   border: none;
+  background: rgba(255, 255, 255, 0.1);
   color: white;
-  font-size: 24px;
+  font-size: 1.25rem;
   cursor: pointer;
+  z-index: 3;
   display: flex;
   align-items: center;
   justify-content: center;
-  transition: background-color 0.3s;
 }
 
-.nav-button:hover:not(:disabled) {
-  background: rgba(255, 255, 255, 0.2);
-}
+.nav-button.prev { left: 0.75rem; }
+.nav-button.next { right: 0.75rem; }
 
 .nav-button:disabled {
   opacity: 0.5;
-  cursor: default;
+  cursor: not-allowed;
 }
 
-/* 반응형 스타일 */
 @media (max-width: 768px) {
-  .movie-info {
-    padding: 20px;  /* 모바일에서 패딩 감소 */
+  .modal-content {
+    padding: 0 0.75rem;
+    margin: 1rem auto;
   }
-  
-  .movie-info h3 {
-    font-size: 1.2rem;
-    margin-bottom: 10px;
+
+  .now-playing-content {
+    padding: 7rem 1rem 1.5rem;
   }
-  
-  .movie-info p {
-    font-size: 0.9rem;
-    -webkit-line-clamp: 2;
+
+  .film-wheel {
+    left: 50%;
+    transform: translate(-50%, 0);
+    top: 1.5rem;
+    width: 100px;
+    height: 100px;
   }
-  
-  .strip-inner::after {
-    height: 60%;  /* 모바일에서 그라데이션 높이 조정 */
+
+  .overview-body {
+    flex-direction: column;
+  }
+
+  .poster-container {
+    margin: 0 auto;
+  }
+
+  .movie-list {
+    padding: 0 calc(50% - 50px);
   }
 }
 </style>

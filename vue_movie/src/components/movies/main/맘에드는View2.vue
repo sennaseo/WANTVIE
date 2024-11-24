@@ -14,7 +14,7 @@
             'next': index === currentIndex + 1
           }"
           :style="getStripStyle(index)"
-          @click="handleStripClick(index)"
+          @click="handleStripClick(index, movie)"
         >
           <div class="strip-inner">
             <img 
@@ -56,7 +56,11 @@
 
 <script setup>
 import { ref, onMounted, onUnmounted, watch } from 'vue'
+import { useRouter } from 'vue-router'
+import { useMovieStore } from '@/stores/movie'
 
+const router = useRouter()
+const movieStore = useMovieStore()
 const emit = defineEmits(['close'])
 
 const props = defineProps({
@@ -64,17 +68,19 @@ const props = defineProps({
     type: Array,
     required: true
   },
-  initialIndex: {
+  initial: {
     type: Number,
     default: 0
   }
 })
 
-const currentIndex = ref(props.initialIndex)
+const currentIndex = ref(props.initial)
 const STRIP_WIDTH = 180
 const EXPANDED_WIDTH = 500 // 펼쳐진 상태의 너비
+const lastClickTime = ref(0)
+const DOUBLE_CLICK_THRESHOLD = 300
 
-watch(() => props.initialIndex, (newIndex) => {
+watch(() => props.initial, (newIndex) => {
   currentIndex.value = newIndex
 })
 
@@ -111,10 +117,25 @@ const getStripStyle = (index) => {
   }
 }
 
-const handleStripClick = (index) => {
+const handleStripClick = (index, movie) => {
+  const currentTime = new Date().getTime()
+  const timeDiff = currentTime - lastClickTime.value
+
   if (Math.abs(index - currentIndex.value) <= 1) {
-    currentIndex.value = index
+    if (index === currentIndex.value && timeDiff < DOUBLE_CLICK_THRESHOLD) {
+      // overflow 스타일 복구 후 라우터 이동
+      document.body.style.overflow = 'auto'
+      router.push({
+        name: 'MovieDetail',
+        params: { id: String(movie.id) }
+      })
+      emit('close') // 모달도 함께 닫아줍니다
+    } else {
+      currentIndex.value = index
+    }
   }
+  
+  lastClickTime.value = currentTime
 }
 
 const prevSlide = () => {
@@ -148,7 +169,8 @@ onMounted(() => {
 })
 
 onUnmounted(() => {
-  document.removeEventListener('keydown', handleKeydown)
+  document.addEventListener('keydown', handleKeydown)
+  document.body.style.overflow = 'auto'
 })
 </script>
 
