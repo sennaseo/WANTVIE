@@ -24,7 +24,7 @@
             v-for="movie in MovieStore.boxOfficeMovies"
             :key="movie.id"
             class="movie-card"
-            @click="goToDetail(movie.id)"
+            @click="goToDetail(movie.movie_id)"
           >
             <div class="rank-badge">{{ movie.rank }}</div>
             <div class="poster-container">
