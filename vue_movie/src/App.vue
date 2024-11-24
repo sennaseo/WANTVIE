@@ -22,12 +22,14 @@
         </RouterLink>
       </div>
       <div v-else class="auth-buttons">
-        <button 
-          @click="accountStore.logOut"
-          class="nav-btn logout-btn"
-        >
-          Logout
-        </button>
+        <div>
+    <button @click="handleLogout" :disabled="isLoading" class="logout-button">
+      {{ isLoading ? '로그아웃 중...' : '로그아웃' }}
+    </button>
+    <button v-if="showForceLogout" @click="handleForceLogout" class="force-logout-button">
+      강제 로그아웃
+    </button>
+  </div>
         <RouterLink 
           class="nav-btn" 
           :to="{name: 'ProfileView'}"
@@ -46,6 +48,39 @@ import { useAccountStore } from '@/stores/account'  // store import
 
 // account store 사용
 const accountStore = useAccountStore()
+
+import { ref } from 'vue'
+import { useAuthStore } from '@/stores/auth'
+import { useRouter } from 'vue-router'
+
+const authStore = useAuthStore()
+const router = useRouter()
+const isLoading = ref(false)
+const showForceLogout = ref(false)
+
+const handleLogout = async () => {
+  isLoading.value = true
+  try {
+    await authStore.logout()
+    router.push('/login')
+  } catch (error) {
+    console.error('Logout failed:', error)
+    showForceLogout.value = true
+  } finally {
+    isLoading.value = false
+  }
+}
+
+const handleForceLogout = async () => {
+  try {
+    await authStore.forceLogout()
+    router.push('/login')
+  } catch (error) {
+    console.error('Force logout failed:', error)
+    // 강제 로그아웃 실패 시에도 페이지 리로드
+    window.location.reload()
+  }
+}
 </script>
 
 <style scoped>
