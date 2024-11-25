@@ -19,9 +19,11 @@
 
 <script setup>
 import { useAccountStore } from '@/stores/account';
-import { ref } from 'vue';
+import { ref, onMounted } from 'vue';
+import { useRouter, useRoute } from 'vue-router'
 const store = useAccountStore()
-
+const router = useRouter()
+const route = useRoute()
 const username = ref(null)
 const password = ref(null)
 
@@ -31,6 +33,20 @@ const logIn = function(){
     password: password.value
   }
   store.logIn(payload)
+}
+
+// 이미 로그인된 사용자는 리다이렉트
+onMounted(() => {
+  const token = localStorage.getItem('token')
+  if (token) {
+    const redirectPath = route.query.redirect || '/'
+    router.push(redirectPath)
+  }
+})
+
+const handleLoginSuccess = () => {
+  const redirectPath = route.query.redirect || '/'
+  router.push(redirectPath)
 }
 </script>
 

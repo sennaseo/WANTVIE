@@ -1211,6 +1211,7 @@ def liked_playlists(request):
 
 # 영화 디테일
 @api_view(["GET"])
+@permission_classes([IsAuthenticated])
 def movie_detail(request, movie_id):
     try:
         # 1. TMDB 영화 정보 가져오기

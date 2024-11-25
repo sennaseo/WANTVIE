@@ -59,16 +59,7 @@ const isLoading = ref(false)
 const showForceLogout = ref(false)
 
 const handleLogout = async () => {
-  isLoading.value = true
-  try {
-    await authStore.logout()
-    router.push('/login')
-  } catch (error) {
-    console.error('Logout failed:', error)
-    showForceLogout.value = true
-  } finally {
-    isLoading.value = false
-  }
+  await accountStore.logOut()
 }
 
 const handleForceLogout = async () => {

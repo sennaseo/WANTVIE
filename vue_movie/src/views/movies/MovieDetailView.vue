@@ -76,8 +76,9 @@
           :edit-review="editingReview"
           @submit="handleReviewSubmit"
         />
-
-        <h3>리뷰 및 댓글</h3>
+        <div>
+          <h3>리뷰 및 댓글</h3>
+        </div>
         <!-- 리뷰 목록 -->
         <div class="reply-section">
           <div v-for="review in reviewStore.reviews" :key="review.id" class="reply-item">

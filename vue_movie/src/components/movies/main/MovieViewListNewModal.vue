@@ -24,7 +24,18 @@
               @error="handleImageError"
             >
             <div class="movie-info" v-if="currentIndex === index">
-              <h3>{{ movie.title }}</h3>
+              <div class="title-like">
+                <h3>{{ movie.title }}</h3>
+                <button 
+                  @click.stop="handleLikeClick(movie.id)"
+                  class="like-button"
+                  :class="{ 'liked': isLiked(movie.id) }"
+                  :disabled="isLikeLoading"
+                >
+                  <span v-if="isLiked(movie.id)">♥</span>
+                  <span v-else>♡</span>
+                </button>
+              </div>
               <p class="release-date">{{ formatDate(movie.release_date) }}</p>
               <p class="overview">{{ movie.overview }}</p>
             </div>
@@ -60,7 +71,9 @@
 import { ref, onMounted, onUnmounted, watch, computed } from 'vue'
 import { useRouter } from 'vue-router'
 import { useMovieStore } from '@/stores/movie'
+import { useAccountStore } from '@/stores/account';
 
+const accountStore  = useAccountStore()
 const emit = defineEmits(['close'])
 const router = useRouter()
 const movieStore = useMovieStore()
@@ -81,6 +94,7 @@ const STRIP_WIDTH = 180
 const EXPANDED_WIDTH = 500
 const lastClickTime = ref(0)
 const DOUBLE_CLICK_THRESHOLD = 300
+const isLikeLoading = ref(false)  // 좋아요 로딩 상태 추가
 
 const categoryMovies = computed(() => {
   switch(props.category) {
@@ -191,8 +205,34 @@ const handleKeydown = (e) => {
   }
 }
 
+// 좋아요 기능 구현
+// 좋아요 관련 함수 추가
+const handleLikeClick = async (movieId) => {
+  try {
+    if (!accountStore.isLogin) {
+      router.push('/login')
+      return
+    }
+    
+    isLikeLoading.value = true
+    await movieStore.toggleMovieLike(movieId)
+  } catch (error) {
+    console.error('좋아요 처리 중 오류:', error)
+  } finally {
+    isLikeLoading.value = false
+  }
+}
+
+const isLiked = (movieId) => {
+  return movieStore.isMovieLiked(movieId)
+}
+
+
 onMounted(() => {
   document.addEventListener('keydown', handleKeydown)
+  if (accountStore.isLogin) {
+    movieStore.initializeLikedMovies()
+  }
 })
 
 onUnmounted(() => {
@@ -415,4 +455,51 @@ onUnmounted(() => {
     height: 60%;
   }
 }
+
+/* 좋아요 버튼 */
+.title-like {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 10px;
+}
+
+.title-like h3 {
+  margin: 0;
+  flex: 1;
+}
+
+.like-button {
+  background: none;
+  border: none;
+  color: white;
+  font-size: 1.5rem;
+  cursor: pointer;
+  padding: 5px 10px;
+  transition: all 0.2s ease;
+  margin-left: 15px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.1);
+}
+
+.like-button:hover:not(:disabled) {
+  background: rgba(255, 255, 255, 0.2);
+  transform: scale(1.1);
+}
+
+.like-button.liked {
+  color: #ff4081;
+}
+
+.like-button:disabled {
+  opacity: 0.5;
+  cursor: wait;
+}
+
+
 </style>

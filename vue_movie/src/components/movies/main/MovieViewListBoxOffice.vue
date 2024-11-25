@@ -2,13 +2,13 @@
   <div class="boxoffice-container">
     
     <!-- 로딩 상태 -->
-    <div v-if="MovieStore.isLoading" class="loading">
+    <div v-if="movieStore.isLoading" class="loading">
       로딩중...
     </div>
     
     <!-- 에러 상태 -->
-    <div v-else-if="MovieStore.error" class="error">
-      {{ MovieStore.error }}
+    <div v-else-if="movieStore.error" class="error">
+      {{ movieStore.error }}
     </div>
     
     <!-- 박스오피스 슬라이더 -->
@@ -21,7 +21,7 @@
       <div class="slider-wrapper" ref="sliderWrapper">
         <div class="movie-slider">
           <div 
-            v-for="movie in MovieStore.boxOfficeMovies"
+            v-for="movie in movieStore.boxOfficeMovies"
             :key="movie.id"
             class="movie-card"
             @click="goToDetail(movie.movie_id)"
@@ -32,7 +32,17 @@
                 :src="movie.poster" 
                 :alt="movie.title"
                 class="movie-poster"
+                @click="goToDetail(movie.movie_id)"
               >
+              <button 
+                @click.stop="handleLikeClick(movie.movie_id)"
+                class="like-button"
+                :class="{ 'liked': isLiked(movie.movie_id) }"
+                :disabled="isLikeLoading"
+              >
+                <span v-if="isLiked(movie.movie_id)">♥</span>
+                <span v-else>♡</span>
+              </button>
               <img class="movie-reel" src="@/assets/film.png" alt="">
             </div>
           </div>
@@ -50,10 +60,13 @@
 import { ref, onMounted } from 'vue'
 import { useRouter } from 'vue-router'
 import { useMovieStore } from '@/stores/movie'
+import { useAccountStore } from '@/stores/account';
 
 const router = useRouter()
-const MovieStore = useMovieStore()
+const movieStore = useMovieStore()
 const sliderWrapper = ref(null)
+const accountStore  = useAccountStore()
+const isLikeLoading = ref(false)  // 좋아요 로딩 상태 추가
 
 // 슬라이드 컨트롤
 const slideLeft = () => {
@@ -74,13 +87,41 @@ const slideRight = () => {
   }
 }
 
+// 좋아요 기능
+const handleLikeClick = async (movieId) => {
+  try {
+    if (!accountStore.isLogin) {
+      router.push('/login')
+      return
+    }
+    
+    isLikeLoading.value = true
+    await movieStore.toggleMovieLike(movieId)
+  } catch (error) {
+    console.error('좋아요 처리 중 오류:', error)
+  } finally {
+    isLikeLoading.value = false
+  }
+}
+
+const isLiked = (movieId) => {
+  return movieStore.isMovieLiked(movieId)
+}
+
 // 영화 상세 페이지로 이동
 const goToDetail = (movieId) => {
   router.push(`/movies/${movieId}`)
 }
 
-onMounted(() => {
-  MovieStore.fetchBoxOffice()
+onMounted(async () => {
+  try {
+    await movieStore.fetchBoxOffice()
+    if (accountStore.isLogin) {
+      await movieStore.initializeLikedMovies()
+    }
+  } catch (error) {
+    console.error('데이터 로드 중 오류:', error)
+  }
 })
 </script>
 
@@ -155,6 +196,8 @@ onMounted(() => {
   height: 100%;
   object-fit: cover;
   z-index: 1;
+  cursor: pointer;
+  transition: transform 0.3s ease;
 }
 
 .movie-reel {
@@ -232,5 +275,39 @@ onMounted(() => {
 
 .error {
   color: #e74c3c;
+}
+/* like button */
+.like-button {
+  position: absolute;
+  background: none;
+  border: none;
+  color: white;
+  font-size: 1.5rem;
+  cursor: pointer;
+  padding: 5px 10px;
+  transition: all 0.2s ease;
+  margin: 15px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.1);
+  z-index: 1;
+}
+
+.like-button:hover:not(:disabled) {
+  background: rgba(255, 255, 255, 0.2);
+  transform: scale(1.1);
+}
+
+.like-button.liked {
+  color: #ff4081;
+}
+
+.like-button:disabled {
+  opacity: 0.5;
+  cursor: wait;
 }
 </style>

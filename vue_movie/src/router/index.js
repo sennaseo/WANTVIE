@@ -4,7 +4,22 @@ import ProfileView from '@/views/accounts/ProfileView.vue'
 import SignUpView from '@/views/accounts/SignUpView.vue'
 import { createRouter, createWebHistory } from 'vue-router'
 import MovieDetailView from '@/views/movies/MovieDetailView.vue'
+import { useMovieStore } from '@/stores/movie'
 
+// 인증이 필요한 라우트들을 위한 가드
+const requireAuth = (to, from, next) => {
+  const movieStore = useMovieStore()
+  
+  if (!movieStore.isAuthenticated) {
+    // 현재 접근하려던 페이지 경로를 쿼리 파라미터로 저장
+    next({
+      name: 'LogInView',
+      query: { redirect: to.fullPath }
+    })
+  } else {
+    next()
+  }
+}
 
 const router = createRouter({
   history: createWebHistory(import.meta.env.BASE_URL),
@@ -27,14 +42,33 @@ const router = createRouter({
     {
       path: '/accounts/profile',
       name: 'ProfileView',
-      component: ProfileView
+      component: ProfileView,
+      beforeEnter: requireAuth  // 프로필 페이지는 인증 필요
+
     },
     {
       path: '/movies/:id',
       name: 'MovieDetail',
-      component: MovieDetailView
+      component: MovieDetailView,
+      beforeEnter: requireAuth  // 프로필 페이지는 인증 필요
     }
   ],
 })
+// 전역 네비게이션 가드
+router.beforeEach((to, from, next) => {
+  // localStorage에서 직접 토큰 확인
+  const isAuthenticated = localStorage.getItem('token') !== null
+  
+  if (to.meta.requiresAuth && !isAuthenticated) {
+    // 현재 접근하려던 페이지 경로를 쿼리 파라미터로 저장
+    next({
+      name: 'LogInView',
+      query: { redirect: to.fullPath }
+    })
+  } else {
+    next()
+  }
+})
+
 
 export default router

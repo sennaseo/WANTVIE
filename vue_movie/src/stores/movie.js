@@ -1,10 +1,15 @@
-import { ref, computed } from 'vue'
+import { ref, computed,watch } from 'vue'
 import { defineStore } from 'pinia'
 import axios from 'axios'
 import router from '@/router'
+import { useAccountStore } from './account'
 
 export const useMovieStore = defineStore('movie', () => {
+  const accountStore = useAccountStore()
+  const boxOfficeMovies = ref([])
+  const isLoading = ref(false)
   const API_URL = 'http://127.0.0.1:8000'
+  
   // 날씨별 데이터 저장
   const weatherMovies = ref({
     clear: null,
@@ -47,8 +52,6 @@ export const useMovieStore = defineStore('movie', () => {
   }
 
   // 박스오피스 데이터 가져오기
-  const boxOfficeMovies = ref([])
-  const isLoading = ref(false)
   const error = ref(null)
 
   const fetchBoxOffice = async () => {
@@ -182,7 +185,8 @@ export const useMovieStore = defineStore('movie', () => {
         isLoading.value = false
       })
   }
-  // 영화 상세 정보를 위한 새로운 상태
+  // 영화 상세 정보
+  // 상태 정의
   const movieDetail = ref({
     title: '',
     original_title: '',
@@ -195,13 +199,58 @@ export const useMovieStore = defineStore('movie', () => {
     stills: [],
     cast: []
   })
-  // 영화 상세 정보를 가져오는 새로운 액션
+
+  // axios 인스턴스 생성
+  const api = axios.create({
+    baseURL: API_URL,
+    headers: {
+      'Content-Type': 'application/json',
+    }
+  })
+
+  // 요청 인터셉터
+  api.interceptors.request.use(
+    (config) => {
+      const token = localStorage.getItem('token')
+      if (token) {
+        config.headers.Authorization = `Token ${token}`
+      }
+      return config
+    },
+    (error) => {
+      return Promise.reject(error)
+    }
+  )
+
+  // 응답 인터셉터
+  api.interceptors.response.use(
+    (response) => response,
+    (error) => {
+      if (error.response?.status === 401) {
+        handleUnauthorized()
+      }
+      return Promise.reject(error)
+    }
+  )
+
+  // 게터
+  const isAuthenticated = computed(() => {
+    return localStorage.getItem('token') !== null
+  })
+
+  // 액션
   const fetchMovieDetail = async (movieId) => {
+    // 인증 체크
+    if (!isAuthenticated.value) {
+      handleUnauthorized()
+      return
+    }
+
     isLoading.value = true
     error.value = null
-    
+
     try {
-      const response = await axios.get(`${API_URL}/api/v1/movies/${movieId}/`)
+      const response = await api.get(`/api/v1/movies/${movieId}/`)
       movieDetail.value = response.data
     } catch (err) {
       error.value = '영화 상세 정보를 불러오는데 실패했습니다.'
@@ -211,7 +260,6 @@ export const useMovieStore = defineStore('movie', () => {
     }
   }
 
-  // 영화 상세 정보 초기화
   const resetMovieDetail = () => {
     movieDetail.value = {
       title: '',
@@ -227,9 +275,103 @@ export const useMovieStore = defineStore('movie', () => {
     }
   }
 
-  return { boxOfficeMovies, 
+  // 인증 실패 처리
+  const handleUnauthorized = () => {
+    localStorage.removeItem('token')
+    router.push({
+      path: '/signup',
+      query: { redirect: router.currentRoute.value.fullPath }
+    })
+  }
+
+  // 영화 좋아요
+  const likedMovies = ref(new Set())
+  // 인증된 요청을 위한 headers 생성 함수
+  const getAuthHeaders = () => {
+    return {
+      headers: {
+        Authorization: `Token ${accountStore.token}`
+      }
+    }
+  }
+
+  // 영화 좋아요 토글 함수
+  const toggleMovieLike = async (movieId) => {
+    try {
+      if (!accountStore.isLogin) {  // 로그인 상태 확인
+        router.push('/login')
+        return false
+      }
+
+      const response = await axios.post(
+        `${API_URL}/api/v1/movies/${movieId}/like/`,
+        {},  // empty body
+        getAuthHeaders()
+      )
+      
+      if (response.data.is_liked) {
+        likedMovies.value.add(movieId)
+      } else {
+        likedMovies.value.delete(movieId)
+      }
+      
+      return response.data.is_liked
+    } catch (err) {
+      console.error('Like toggle error:', err)
+      error.value = '좋아요 처리 중 오류가 발생했습니다.'
+      if (err.response?.status === 401) {
+        accountStore.logOut()  // 토큰이 유효하지 않은 경우 로그아웃
+      }
+      throw err
+    }
+  }
+
+  // 좋아요 상태 확인 함수
+  const isMovieLiked = (movieId) => {
+    return likedMovies.value.has(movieId)
+  }
+
+
+  const initializeLikedMovies = async () => {
+    if (!accountStore.isLogin) return  // 로그인 상태가 아니면 초기화하지 않음
+  
+    try {
+      const response = await axios.get(
+        `${API_URL}/api/v1/movies/liked/`,
+        getAuthHeaders()
+      )
+      
+      // response.data가 { count: number, movies: Array } 구조임
+      const { movies } = response.data
+      
+      // movies 배열에서 영화 ID만 추출하여 Set으로 저장
+      likedMovies.value = new Set(movies.map(movie => movie.id))
+  
+    } catch (err) {
+      console.error('Failed to initialize liked movies:', err)
+      error.value = '좋아요 목록을 불러오는데 실패했습니다.'
+      if (err.response?.status === 401) {
+        accountStore.logOut()
+      }
+    }
+  }
+
+  // 사용자 로그인 상태 감시
+  watch(() => accountStore.isLogin, (newIsLogin) => {
+    if (newIsLogin) {
+      // 로그인 시 좋아요 목록 초기화
+      initializeLikedMovies()
+    } else {
+      // 로그아웃 시 좋아요 목록 클리어
+      likedMovies.value.clear()
+    }
+  })
+  
+  return { 
     isLoading, 
     error, 
+    isAuthenticated,
+    boxOfficeMovies, 
     fetchBoxOffice, 
     weatherMovies, 
     fetchWeatherMovies, 
@@ -249,5 +391,9 @@ export const useMovieStore = defineStore('movie', () => {
     movieDetail,
     fetchMovieDetail,
     resetMovieDetail,
+    //좋아요 기능
+    toggleMovieLike,
+    isMovieLiked,
+    initializeLikedMovies,
     API_URL }
   }, {persist: true})

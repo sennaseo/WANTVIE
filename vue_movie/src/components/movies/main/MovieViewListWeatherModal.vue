@@ -5,7 +5,7 @@
       <div class="modal-card">
         <div class="now-playing-content">
           <button class="close-button" @click="$emit('close')">×</button>
-          <img src="@/assets/wheel.png" alt="Film wheel" class="film-wheel" />
+          <img :src="wheelImage" alt="Film wheel" class="film-wheel" />
           <div class="playing-info">
             <div class="header">
               <div class="title-group">
@@ -13,7 +13,6 @@
                 <h3>{{ currentMovie.title }}</h3>
                 <p class="date">{{ currentMovie.release_date }}</p>
               </div>
-              <p class="runtime">runtime: {{ currentMovie.runtime }}</p>
             </div>
             
             <div class="progress-bar-container">
@@ -38,32 +37,7 @@
           </div>
         </div>
       </div>
-
-      <!-- Overview Section -->
-      <div class="modal-card">
-        <div class="overview-content">
-          <button class="close-button" @click="$emit('close')">×</button>
-          <div class="overview-header">
-            <div class="title-group">
-              <h3>{{ currentMovie.title }}</h3>
-              <p class="date">{{ currentMovie.release_date }}</p>
-            </div>
-            <h2 class="overview-title">OVERVIEW</h2>
-          </div>
-          <div class="overview-body">
-            <div class="poster-container">
-              <img 
-                :src="currentMovie.poster" 
-                :alt="currentMovie.title"
-                class="movie-poster"
-              />
-              <img src="@/assets/wheel.png" alt="Film wheel" class="wheel-overlay" />
-            </div>
-            <p class="overview-text">{{ currentMovie.overview }}</p>
-          </div>
-        </div>
-      </div>
-
+      
       <!-- Playlist Section -->
       <div class="modal-card">
         <div class="playlist-content">
@@ -82,15 +56,17 @@
             <div class="playlist-viewport">
               <div 
                 class="movie-list"
-                :style="{
-                  transform: `translateX(${-currentIndex * (200)}px)`
-                }"
+                :style="{ transform: `translateX(${-currentIndex * 200}px)` }"
               >
                 <div
                   v-for="(movie, index) in movies"
-                  :key="movie.movie_id"
+                  :key="movie.id"
                   class="movie-card"
-                  :class="{ 'active': index === currentIndex }"
+                  :class="{ 
+                    'active': index === currentIndex,
+                    'clickable': true
+                  }"
+                  @click="handleMovieClick(movie)"
                 >
                   <div class="rating" v-if="index === currentIndex">⭐️⭐️⭐️</div>
                   <div class="poster-container">
@@ -99,7 +75,7 @@
                       :alt="movie.title"
                       class="playlist-poster"
                     />
-                    <img src="@/assets/wheel.png" alt="Film wheel" class="wheel-mini" />
+                    <img :src="wheelImage" alt="Film wheel" class="wheel-mini" />
                   </div>
                   <div class="movie-info">
                     <p class="title">{{ movie.title }}</p>
@@ -117,13 +93,63 @@
           </div>
         </div>
       </div>
+
+      <!-- Overview Section -->
+      <div class="modal-card">
+        <div class="overview-content">
+          <button class="close-button" @click="$emit('close')">×</button>
+          <div class="overview-header">
+            <button 
+              @click.stop="handleLike"
+              class="like-button"
+              :class="{ 'liked': isMovieLiked }"
+            >
+              <span v-if="isMovieLiked">♥</span>
+              <span v-else>♡</span>
+            </button>
+            <div class="title-group">
+              <h3>{{ currentMovie.title }}</h3>
+            </div>
+          </div>
+          <div class="overview-body">
+            <div class="poster-container">
+              <img 
+              :src="currentMovie.poster" 
+              :alt="currentMovie.title"
+              class="movie-poster"
+              />
+            </div>
+            <div class="overview-title-text">
+              <div class="overview-header">
+                <h2 class="overview-title">OVERVIEW</h2>
+              </div>
+              <div class="overview-container">
+                <p class="overview-text">
+                  {{ currentMovie.overview }}
+                </p>
+                <button 
+                  @click="goToDetail"
+                  class="detail-button"
+                >
+                  <span class="detail-text">상세보기</span>
+                  <span class="arrow">→</span>
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
     </div>
   </div>
 </template>
 
 <script setup>
 import { ref, computed } from 'vue'
-
+import { useMovieStore } from '@/stores/movie'
+import { useAccountStore } from '@/stores/account'
+import { useRouter } from 'vue-router'
+import { useEmitAsProps } from 'radix-vue'
+// Props 정의
 const props = defineProps({
   movies: {
     type: Array,
@@ -135,12 +161,29 @@ const props = defineProps({
   }
 })
 
+// Emits 정의
+const emit = defineEmits(['close'])
+
+// Composition API hooks
+const router = useRouter()
+const movieStore = useMovieStore()
+const accountStore = useAccountStore()
+
+// 반응형 상태
 const currentIndex = ref(props.initial)
 const isPlaying = ref(true)
 const progress = ref(30)
 
+// 컴퓨티드 속성
 const currentMovie = computed(() => props.movies[currentIndex.value])
+const isMovieLiked = computed(() => 
+  movieStore.isMovieLiked(currentMovie.value?.id)
+)
 
+// 이미지 URL
+const wheelImage = new URL('@/assets/wheel.png', import.meta.url).href
+
+// 메서드들
 const togglePlay = () => {
   isPlaying.value = !isPlaying.value
 }
@@ -156,6 +199,32 @@ const nextMovie = () => {
     currentIndex.value++
   }
 }
+
+const handleLike = async () => {
+  try {
+    if (!accountStore.isLogin) {
+      router.push('/login')
+      return
+    }
+    await movieStore.toggleMovieLike(currentMovie.value.id)
+  } catch (error) {
+    console.error('좋아요 처리 중 오류:', error)
+  }
+}
+
+const handleMovieClick = (movie) => {
+  // 현재 영화의 ID를 사용하여 상세 페이지로 이동
+  router.push(`/movies/${movie.id}`)
+  // 모달 닫기 이벤트 발생
+  emit('close')
+}
+
+const goToDetail = () => {
+  // 현재 영화의 ID를 사용하여 상세 페이지로 이동
+  router.push(`/movies/${currentMovie.value.id}`)
+  // 모달 닫기 이벤트 발생
+  emit('close')
+}
 </script>
 
 <style scoped>
@@ -168,14 +237,15 @@ const nextMovie = () => {
   background: rgb(18, 18, 18);
   overflow-y: auto;
   z-index: 50;
+  backdrop-filter: blur(8px); /* 배경에 블러 효과 추가 */
 }
 
 .modal-content {
   display: flex;
   flex-direction: column;
-  gap: 0.75rem;
+  gap: 1rem;
   max-width: 700px;
-  margin: 2rem auto;
+  margin: 8rem auto;
   padding: 0 1rem;
 }
 
@@ -190,7 +260,8 @@ const nextMovie = () => {
 .now-playing-content {
   position: relative;
   padding: 1.5rem 1.5rem 1.5rem 11rem;
-  min-height: 160px;
+  min-height: 180px;
+  height: 250px;
 }
 
 .film-wheel {
@@ -198,9 +269,15 @@ const nextMovie = () => {
   left: 1.5rem;
   top: 50%;
   transform: translateY(-50%);
-  width: 140px;
-  height: 140px;
+  width: 250px;
+  height: 250px;
   object-fit: contain;
+}
+
+.playing-info{
+  margin-left: 110px;
+  margin-bottom: 30px;
+  padding-right: 30px;
 }
 
 .header {
@@ -208,7 +285,6 @@ const nextMovie = () => {
   justify-content: space-between;
   align-items: flex-start;
   color: white;
-  margin-bottom: 1.5rem;
 }
 
 .title-group h2 {
@@ -218,8 +294,13 @@ const nextMovie = () => {
 }
 
 .title-group h3 {
-  font-size: 1.25rem;
-  margin-bottom: 0.25rem;
+  font-size: 1.5rem;
+  margin: 0 0 0.25rem;
+}
+
+.title-group p {
+  font-size: 0.8rem;
+  margin: 0 0 0.25rem;
 }
 
 .date {
@@ -233,7 +314,7 @@ const nextMovie = () => {
 }
 
 .progress-bar-container {
-  margin: 1.5rem 0;
+  margin: 1rem 0;
 }
 
 .progress-bar {
@@ -284,24 +365,52 @@ const nextMovie = () => {
 .overview-content {
   padding: 1.5rem;
   color: white;
+  height: 25vh;
 }
 
 .overview-header {
   display: flex;
-  justify-content: space-between;
   align-items: flex-start;
-  margin-bottom: 1.5rem;
+}
+
+.like-button {
+  background: none;
+  border: none;
+  color: white;
+  font-size: 1.5rem;
+  cursor: pointer;
+  padding: 5px 10px;
+  transition: all 0.2s ease;
+  margin: 0 15px 15px 15px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.1);
+}
+
+.like-button.liked {
+  color: #ff4081;
+  transform: scale(1.1);
 }
 
 .overview-body {
   display: flex;
   gap: 2rem;
+  align-items: flex-start;
+  padding: 0 20px;
 }
 
 .poster-container {
   position: relative;
   width: 140px;
   flex-shrink: 0;
+}
+
+.overview-body .poster-container {
+  width: 180px;
 }
 
 .movie-poster {
@@ -319,12 +428,70 @@ const nextMovie = () => {
   object-fit: contain;
 }
 
+.overview-title-text{
+  display: flex;
+  flex-direction: column;
+  padding: 0 0 0 1rem;
+}
+
+.overview-title{
+  margin: 0;
+}
+
 .overview-text {
   flex: 1;
   line-height: 1.5;
   opacity: 0.8;
   font-size: 0.9rem;
   white-space: pre-line;
+  max-height: 9rem; /* 6줄 제한 */
+  overflow: hidden;
+  position: relative;
+}
+
+.overview-text::after {
+  content: '';
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  right: 0;
+  height: 2rem;
+  background: linear-gradient(transparent, #2A2A2A);
+  pointer-events: none;
+}
+
+.detail-button {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  background: none;
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  color: white;
+  padding: 0.5rem 1rem;
+  border-radius: 20px;
+  cursor: pointer;
+  font-size: 0.85rem;
+  transition: all 0.2s ease;
+}
+
+.detail-button:hover {
+  background: rgba(255, 255, 255, 0.1);
+  border-color: rgba(255, 255, 255, 0.3);
+}
+
+.detail-button .arrow {
+  transition: transform 0.2s ease;
+}
+
+.detail-button:hover .arrow {
+  transform: translateX(4px);
+}
+
+/* 모바일 대응 */
+@media (max-width: 768px) {
+  .overview-text {
+    max-height: 7.5rem; /* 모바일에서는 5줄로 제한 */
+  }
 }
 
 /* Playlist Section */
@@ -337,21 +504,26 @@ const nextMovie = () => {
   display: flex;
   justify-content: space-between;
   align-items: center;
-  margin-bottom: 1.5rem;
+  z-index: 0;
+  margin: 0;
+  padding: 0;
 }
 
 .playlist-header h2 {
   font-size: 1.25rem;
+  margin: 0;
+  padding: 0;
 }
 
 .playlist-carousel {
   position: relative;
-  padding: 1.5rem 0;
+  z-index: 0;
 }
 
 .playlist-viewport {
   overflow: hidden;
   margin: 0 2.5rem;
+  padding-top: 2.5rem;
 }
 
 .movie-list {
@@ -368,11 +540,18 @@ const nextMovie = () => {
   flex-shrink: 0;
   opacity: 0.6;
   transform: scale(0.9);
+  cursor: pointer;
+}
+
+.movie-card.clickable:hover {
+  opacity: 0.8;
+  transform: scale(0.95);
 }
 
 .movie-card.active {
   opacity: 1;
   transform: scale(1.1);
+  cursor: default;
 }
 
 .rating {
@@ -384,18 +563,23 @@ const nextMovie = () => {
 }
 
 .playlist-poster {
-  width: 100%;
+  width: 90%;
   border-radius: 8px;
+  z-index: 10;
+}
+
+.playlist-carousel{
+  z-index: 0;
 }
 
 .wheel-mini {
   position: absolute;
-  right: -1rem;
+  left: 0.5rem;
   top: 50%;
   transform: translateY(-50%);
-  width: 2rem;
-  height: 2rem;
+  height: 100%;
   object-fit: contain;
+  z-index: -1;
 }
 
 .movie-info {
