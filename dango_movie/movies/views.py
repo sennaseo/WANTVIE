@@ -14,7 +14,8 @@ import requests
 import random
 from django.conf import settings
 from dotenv import load_dotenv
-from googletrans import Translator
+# from googletrans import Translator
+from deep_translator import GoogleTranslator
 from datetime import datetime
 
 # 환경변수 로드
@@ -326,7 +327,7 @@ def short_movies(request):
         )
         
         # 2-2. TMDB에서 영화 검색
-        translator = Translator()
+        translator = GoogleTranslator(source='en', target='ko')
         found_movies = []
         
         response = requests.get(
@@ -1211,7 +1212,6 @@ def liked_playlists(request):
 
 # 영화 디테일
 @api_view(["GET"])
-@permission_classes([IsAuthenticated])
 def movie_detail(request, movie_id):
     try:
         # 1. TMDB 영화 정보 가져오기
