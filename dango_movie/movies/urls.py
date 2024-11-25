@@ -7,7 +7,6 @@ urlpatterns = [
 
     # 플레이 리스트
     path("boxoffice/", views.daily_boxoffice, name="daily_boxoffice"),
-    # path("boxoffice/<int:movie_id>/", views.boxoffice_detail, name="movie_detail"),
     path("short/", views.short_movies, name="short_movies"),
     path("recommend/", views.recommend_movies, name="recommend_movies"),
 
@@ -53,6 +52,11 @@ urlpatterns = [
     # 리뷰와 댓글 조회
     path('movies/<int:movie_id>/reviews_comments/', views.movie_reviews_with_comments, name='movie_reviews_with_comments'),
     path('user/reviews_comments/', views.user_reviews_with_comments, name='user_reviews_with_comments'),
+
+    # 팔로잉/팔로우
+    path('follow/<int:user_id>',views.toggle_follow),
+    path('followers/<int:user_id>',views.follower_list),
+    path('followings/<int:user_id>',views.following_list),
 
     # 커스텀 플레이 리스트
     # 영화 검색 예시

@@ -11,6 +11,35 @@ class UserSerializer(serializers.ModelSerializer):
             "username",
         )
 
+class UserProfileSerializer(serializers.ModelSerializer):
+    followers_count = serializers.SerializerMethodField()
+    followings_count = serializers.SerializerMethodField()
+    is_following = serializers.SerializerMethodField()
+    preferred_genres = serializers.StringRelatedField(many=True)
+    
+    class Meta:
+        model = get_user_model()
+        fields = (
+            'id',
+            'username',
+            'preferred_genres',
+            'followers_count',
+            'followings_count',
+            'is_following',
+        )
+    
+    def get_followers_count(self, obj):
+        return obj.followers.count()
+    
+    def get_followings_count(self, obj):
+        return obj.followings.count()
+    
+    def get_is_following(self, obj):
+        request = self.context.get('request')
+        if request and request.user.is_authenticated:
+            return obj.followers.filter(id=request.user.id).exists()
+        return False
+
 class MovieSerializer(serializers.ModelSerializer):
     class Meta:
         model = Movie

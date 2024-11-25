@@ -2,7 +2,8 @@ from rest_framework.response import Response
 from rest_framework import status, generics, filters
 from datetime import datetime, timedelta
 from .models import Movie, Review, Comment, Genre, Actor, Playlist
-from .serializers import ReviewSerializer, ReviewWithCommentsSerializer, CommentSerializer, ReviewSerializer, MovieSerializer, ActorSerializer, MovieSearchSerializer, PlaylistListSerializer, PlaylistDetailSerializer, PlaylistCreateSerializer  
+from .serializers import ReviewSerializer, ReviewWithCommentsSerializer, CommentSerializer, ReviewSerializer, MovieSerializer, ActorSerializer, MovieSearchSerializer, PlaylistListSerializer, PlaylistDetailSerializer, PlaylistCreateSerializer, UserProfileSerializer
+from django.contrib.auth import get_user_model
 
 # permission Decorators
 from rest_framework.decorators import permission_classes, api_view
@@ -130,6 +131,7 @@ def genre_list(request):
 
 # 박스오피스
 @api_view(["GET"])
+@permission_classes([AllowAny])
 def daily_boxoffice(request):
     """일간 박스오피스 영화 목록"""
     try:
@@ -302,6 +304,7 @@ def recommend_movies(request):
 
 # 단편 영화(점심시간)
 @api_view(["GET"])
+@permission_classes([AllowAny])
 def short_movies(request):
     """30분 이하의 단편 영화 목록을 제공하는 API"""
     page = int(request.GET.get('page', 1))
@@ -403,6 +406,7 @@ def short_movies(request):
 
 # 신작 리스트
 @api_view(['GET'])
+@permission_classes([AllowAny])
 def new_movies(request):
     """최근 한달 전후의 신작 영화 목록을 제공하는 API"""
     
@@ -507,6 +511,7 @@ GENRE_IDS = {
 }
 # 단일 장르 개봉 예정 영화
 @api_view(['GET'])
+@permission_classes([AllowAny])
 def new_movies_by_genre(request, genre):
     """특정 장르의 개봉 예정 영화 목록 조회"""
     
@@ -585,6 +590,7 @@ def new_movies_by_genre(request, genre):
 
 # 개봉 예정 영화(공포,미스테리,스릴러,범죄)
 @api_view(['GET'])
+@permission_classes([AllowAny])
 def new_thriller_movies(request):
     """공포/미스테리/스릴러/범죄 장르의 개봉 예정 영화 목록 조회"""
     # 1. 플레이리스트 확인 또는 생성
@@ -670,6 +676,7 @@ def new_thriller_movies(request):
 
 # 개봉 예정 영화(판타지,SF)
 @api_view(['GET'])
+@permission_classes([AllowAny])
 def new_fantasy_movies(request):
     """판타지/SF 장르의 개봉 예정 영화 목록 조회"""
     # 1. 플레이리스트 확인 또는 생성
@@ -730,6 +737,7 @@ def new_fantasy_movies(request):
 
 # 개봉 예정 영화(전쟁, 역사)
 @api_view(['GET'])
+@permission_classes([AllowAny])
 def new_war_movies(request):
     """전쟁/역사 장르의 개봉 예정 영화 목록 조회"""
     # 1. 플레이리스트 확인 또는 생성
@@ -790,6 +798,7 @@ def new_war_movies(request):
 
 # 개봉 예정 영화(애니메이션, 모험)
 @api_view(['GET'])
+@permission_classes([AllowAny])
 def new_animation_movies(request):
     """애니메이션/모험 장르의 개봉 예정 영화 목록 조회"""
     # 1. 플레이리스트 확인 또는 생성
@@ -854,6 +863,7 @@ def new_animation_movies(request):
 
 # 오늘 날씨 영화 추천
 @api_view(['GET'])
+@permission_classes([AllowAny])
 def daily_weather_movies(request):
     """현재 날씨에 맞는 두 장르의 영화 추천"""
     try:
@@ -959,6 +969,7 @@ def daily_weather_movies(request):
 
 # 날씨별 영화(장르)추천
 @api_view(['GET'])
+@permission_classes([AllowAny])
 def weather_movies(request, weather):
     """특정 날씨에 맞는 영화 추천"""
     try:
@@ -1168,10 +1179,10 @@ def toggle_like_playlist(request, playlist_id):
         "like_count": playlist.like_users.count()
     })
 
+# 유저가 좋아요한 플레이리스트 목록
 @api_view(['GET'])
 @permission_classes([IsAuthenticated])
 def liked_playlists(request):
-    """유저가 좋아요한 플레이리스트 목록"""
     playlists = Playlist.objects.filter(like_users=request.user)
     
     return Response({
@@ -1201,7 +1212,6 @@ def liked_playlists(request):
 # 영화 디테일
 @api_view(["GET"])
 def movie_detail(request, movie_id):
-    """영화 상세 정보 조회"""
     try:
         # 1. TMDB 영화 정보 가져오기
         response = requests.get(
@@ -1310,7 +1320,6 @@ def liked_movies(request):
 @api_view(['POST'])
 @permission_classes([IsAuthenticated])
 def create_review(request, movie_id):
-    """영화 리뷰 작성"""
     movie = get_object_or_404(Movie, movie_id=movie_id)
     
     # 이미 리뷰를 작성했는지 확인(리뷰는 한사람당 하나만 작성가능)
@@ -1327,7 +1336,6 @@ def create_review(request, movie_id):
 @api_view(['PUT', 'DELETE'])
 @permission_classes([IsAuthenticated])
 def review_update_delete(request, review_id):
-    """리뷰 수정 및 삭제"""
     review = get_object_or_404(Review, id=review_id)
     
     # 리뷰 작성자 확인
@@ -1380,7 +1388,6 @@ def comment_update_delete(request, comment_id):
 # 영화 리뷰 전체 조회
 @api_view(['GET'])
 def movie_reviews_with_comments(request, movie_id):
-    """영화의 전체 리뷰와 댓글 조회"""
     try:
         # 영화 검색
         movie = Movie.objects.filter(movie_id=movie_id).first()
@@ -1430,6 +1437,7 @@ def movie_reviews_with_comments(request, movie_id):
     except Exception as e:
         return Response({'error': str(e)}, status=status.HTTP_400_BAD_REQUEST)
 
+
 # 유저가 작성한 리뷰, 댓글 조회
 @api_view(['GET'])
 @permission_classes([IsAuthenticated])
@@ -1445,6 +1453,61 @@ def user_reviews_with_comments(request):
         'comments': comments_serializer.data
         })
 
+
+
+
+User = get_user_model()
+# 팔로우/언팔로우
+@api_view(['POST'])
+@permission_classes([IsAuthenticated])
+def toggle_follow(request, user_id):
+    if request.user.id == user_id:
+        return Response(
+            {'error': '자기 자신을 팔로우할 수 없습니다.'}, 
+            status=status.HTTP_400_BAD_REQUEST
+        )
+    
+    you = get_object_or_404(User, id=user_id)
+    me = request.user
+    
+    if me.followings.filter(id=you.id).exists():
+        me.followings.remove(you)
+        is_following = False
+    else:
+        me.followings.add(you)
+        is_following = True
+    
+    return Response({
+        'is_following': is_following,
+        'followers_count': you.followers.count(),
+        'followings_count': you.followings.count(),
+    })
+
+# 팔로워 목록
+@api_view(['GET'])
+@permission_classes([IsAuthenticated])
+def follower_list(request, user_id):
+    user = get_object_or_404(User, id=user_id)
+    followers = user.followers.all()
+    serializer = UserProfileSerializer(
+        followers, 
+        many=True,
+        context={'request': request}
+    )
+    return Response(serializer.data)
+
+#  팔로잉 목록
+@api_view(['GET'])
+@permission_classes([IsAuthenticated])
+def following_list(request, user_id):
+    user = get_object_or_404(User, id=user_id)
+    followings = user.followings.all()
+    serializer = UserProfileSerializer(
+        followings, 
+        many=True,
+        context={'request': request}
+    )
+    return Response(serializer.data)
 
 
 
