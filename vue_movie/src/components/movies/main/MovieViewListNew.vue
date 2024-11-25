@@ -23,9 +23,27 @@
               v-for="(category, index) in categories" 
               :key="index"
               class="movie-card"
-              @click="openModal(category.key)"
             >
-              <div class="image-container">
+              <!-- 좋아요 버튼 추가 -->
+              <div class="like-button-container">
+                <button 
+                  @click.stop="toggleLike(category.playlistId)"
+                  class="like-button"
+                  :class="{
+                    'liked': isPlaylistLiked(category.playlistId),
+                    'like-effect': hasLikeEffect(category.playlistId)
+                  }"
+                  :title="authStore.isAuthenticated ? '' : '로그인이 필요합니다'"
+                >
+                  <span class="like-icon">♥</span>
+                  <span class="like-count">{{ getLikeCount(category.playlistId) }}</span>
+                </button>
+              </div>
+
+              <div 
+                class="image-container"
+                @click="openModal(category.key)"
+              >
                 <img 
                   v-if="getFirstMovie(category.key)?.poster"
                   :src="getFirstMovie(category.key).poster"
@@ -60,33 +78,38 @@
       v-if="showModal"
       :category="selectedCategory"
       @close="showModal = false"
-      />
+    />
   </div>
 </template>
-
 <script setup>
 import { onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { useMovieStore } from '@/stores/movie'
+import { useAuthStore } from '@/stores/auth'
 import MovieViewListNewModal from './MovieViewListNewModal.vue';
 
 const router = useRouter()
 const movieStore = useMovieStore()
+const authStore = useAuthStore()
 const sliderWrapper = ref(null)
 const showModal = ref(false)
 const selectedCategory = ref('')
 
+// 좋아요 관련 상태 추가
+const playlistLikes = ref(new Map())
+const likeEffects = ref(new Map())
+
 const categories = [
-  { key: 'comedy', name: '코미디' },
-  { key: 'romance', name: '로맨스' },
-  { key: 'action', name: '액션' },
-  { key: 'documentary', name: '다큐멘터리' },
-  { key: 'music', name: '음악' },
-  { key: 'drama', name: '드라마' },
-  { key: 'thriller', name: '스릴러/공포' },
-  { key: 'fantasy', name: '판타지/SF' },
-  { key: 'war', name: '전쟁/역사' },
-  { key: 'animation', name: '애니메이션' }
+{ key: 'comedy', name: '코미디', playlistId: 11 },
+  { key: 'romance', name: '로맨스', playlistId: 12 },
+  { key: 'action', name: '액션', playlistId: 13 },
+  { key: 'documentary', name: '다큐멘터리', playlistId: 14 },
+  { key: 'music', name: '음악', playlistId: 15 },
+  { key: 'drama', name: '드라마', playlistId: 16 },
+  { key: 'thriller', name: '스릴러/공포', playlistId: 17 },
+  { key: 'fantasy', name: '판타지/SF', playlistId: 18 },
+  { key: 'war', name: '전쟁/역사', playlistId: 19 },
+  { key: 'animation', name: '애니메이션', playlistId: 20 }
 ]
 
 const getFirstMovie = (category) => {
@@ -138,13 +161,100 @@ const slideRight = () => {
   }
 }
 
+// 플레이 리스트 좋아요
+// 좋아요 토글 함수
+const toggleLike = async (playlistId) => {
+  if (!authStore.isAuthenticated) {
+    localStorage.setItem('redirectAfterLogin', router.currentRoute.value.fullPath)
+    router.push('/accounts/login')
+    return
+  }
+
+  try {
+    const instance = authStore.createAxiosInstance()
+    const response = await instance.post(`${movieStore.API_URL}/api/v1/playlists/${playlistId}/like/`, {}, {
+      headers: {
+        'X-CSRFToken': authStore.getCSRFToken(),
+        'Authorization': `Token ${authStore.token}`
+      }
+    })
+    
+    const { is_liked, like_count } = response.data
+    
+    playlistLikes.value.set(playlistId, {
+      isLiked: is_liked,
+      count: like_count
+    })
+
+    showLikeEffect(playlistId)
+  } catch (error) {
+    console.error('좋아요 처리 중 오류:', error)
+    if (error.response?.status === 401) {
+      authStore.clearAuth()
+      router.push('/accounts/login')
+    }
+  }
+}
+
+// 좋아요 효과 표시 함수
+const showLikeEffect = (playlistId) => {
+  likeEffects.value.set(playlistId, true)
+  setTimeout(() => {
+    likeEffects.value.delete(playlistId)
+  }, 1000)
+}
+
+// 좋아요 상태 확인 함수들
+const isPlaylistLiked = (playlistId) => {
+  return playlistLikes.value.get(playlistId)?.isLiked || false
+}
+
+const getLikeCount = (playlistId) => {
+  return playlistLikes.value.get(playlistId)?.count || 0
+}
+
+const hasLikeEffect = (playlistId) => {
+  return likeEffects.value.has(playlistId)
+}
+
+// 좋아요 목록 가져오기
+const fetchLikedPlaylists = async () => {
+  if (!authStore.isAuthenticated) return
+  
+  try {
+    const instance = authStore.createAxiosInstance()
+    const response = await instance.get(`${movieStore.API_URL}/api/v1/playlists/liked/`)
+    
+    response.data.playlists.forEach(playlist => {
+      playlistLikes.value.set(playlist.id, {
+        isLiked: true,
+        count: playlist.like_count || 0
+      })
+    })
+  } catch (error) {
+    console.error('좋아요 목록 로드 오류:', error)
+    if (error.response?.status === 401) {
+      authStore.clearAuth()
+    }
+  }
+}
+
 const openModal = (category) => {
   selectedCategory.value = category
   showModal.value = true
 }
 
-onMounted(() => {
-  movieStore.fetchAllMovies()
+onMounted(async () => {
+  try {
+    const isAuthenticated = await authStore.checkAuth()
+    
+    await Promise.all([
+      movieStore.fetchAllMovies(),
+      isAuthenticated ? fetchLikedPlaylists() : Promise.resolve()
+    ])
+  } catch (error) {
+    console.error('Failed to initialize:', error)
+  }
 })
 </script>
 
@@ -291,5 +401,70 @@ onMounted(() => {
 .arrow {
   font-size: 1.5rem;
   color: #333;
+}
+
+/* 좋아요 버튼 스타일 추가 */
+.like-button-container {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  z-index: 20;
+}
+
+.like-button {
+  background: rgba(255, 255, 255, 0.9);
+  border: none;
+  border-radius: 20px;
+  padding: 5px 12px;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  cursor: pointer;
+  transition: all 0.2s ease;
+  position: relative;
+}
+
+.like-button:hover::after {
+  content: attr(title);
+  position: absolute;
+  top: -30px;
+  left: 50%;
+  transform: translateX(-50%);
+  background: rgba(0, 0, 0, 0.8);
+  color: white;
+  padding: 4px 8px;
+  border-radius: 4px;
+  font-size: 12px;
+  white-space: nowrap;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.2s ease;
+}
+
+.like-button:hover::after {
+  opacity: 1;
+}
+
+.like-button:hover {
+  background: rgba(255, 255, 255, 1);
+  transform: scale(1.05);
+}
+
+.like-button.liked {
+  background: rgba(255, 99, 99, 0.9);
+  color: white;
+}
+
+.like-button.liked:hover {
+  background: rgba(255, 99, 99, 1);
+}
+
+.like-icon {
+  font-size: 16px;
+}
+
+.like-count {
+  font-size: 14px;
+  font-weight: bold;
 }
 </style>
