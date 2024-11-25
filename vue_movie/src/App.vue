@@ -22,14 +22,9 @@
         </RouterLink>
       </div>
       <div v-else class="auth-buttons">
-        <div>
-    <button @click="handleLogout" :disabled="isLoading" class="logout-button">
-      {{ isLoading ? '로그아웃 중...' : '로그아웃' }}
-    </button>
-    <button v-if="showForceLogout" @click="handleForceLogout" class="force-logout-button">
-      강제 로그아웃
-    </button>
-  </div>
+        <button @click="handleLogout" :disabled="isLoading" class="logout-btn">
+          {{ isLoading ? '로그아웃 중...' : '로그아웃' }}
+        </button>
         <RouterLink 
           class="nav-btn" 
           :to="{name: 'ProfileView'}"
@@ -60,17 +55,6 @@ const showForceLogout = ref(false)
 
 const handleLogout = async () => {
   await accountStore.logOut()
-}
-
-const handleForceLogout = async () => {
-  try {
-    await authStore.forceLogout()
-    router.push('/login')
-  } catch (error) {
-    console.error('Force logout failed:', error)
-    // 강제 로그아웃 실패 시에도 페이지 리로드
-    window.location.reload()
-  }
 }
 </script>
 
@@ -147,6 +131,20 @@ header{
   position: static; /* position: absolute 제거 */
   top: auto;
   right: auto;
+}
+
+.logout-btn{
+  top: 15px;
+  right: 40px;
+  padding: 10px 30px;
+  border: 1px solid #c7c7c7;
+  color: #f5f5f5;
+  border-radius: 20px;
+  text-decoration: none;
+  font-size: 15px;
+  font-weight: bold;
+  background: transparent; /* button 요소를 위해 추가 */
+  cursor: pointer;
 }
 
 .logout-btn:hover {

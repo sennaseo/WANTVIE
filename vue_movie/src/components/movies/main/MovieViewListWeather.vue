@@ -1,6 +1,6 @@
 <template>
   <div class="container">
-    <!-- 로딩 상태 표시 -->
+    <!-- 기존 로딩 상태 표시 -->
     <div v-if="movieStore.isLoading" class="loading-state">
       로딩 중...
     </div>
@@ -18,26 +18,46 @@
             v-for="(weatherType, index) in weatherTypes" 
             :key="index"
             class="weather-card"
-            @click="openModal(weatherType)"
           >
-            <!-- 안전한 데이터 접근을 위한 조건부 렌더링 -->
-            <template v-if="isWeatherDataAvailable(weatherType.key)">
-              <img 
-                :src="getMoviePoster(weatherType.key)"
-                :alt="weatherType.name"
-                class="card-image"
-                @error="handleImageError"
+            <!-- 좋아요 버튼 -->
+            <div class="like-button-container">
+              <button 
+                @click.stop="toggleLike(weatherType.playlistId)"
+                class="like-button"
+                :class="{
+                  'liked': isPlaylistLiked(weatherType.playlistId),
+                  'like-effect': hasLikeEffect(weatherType.playlistId)
+                }"
+                :title="authStore.isAuthenticated ? '' : '로그인이 필요합니다'"
               >
-              <div class="card-info">
-                <h2>{{ weatherType.name }}</h2>
-                <p>{{ getWeatherMessage(weatherType.key) }}</p>
-              </div>
-            </template>
-            <div v-else class="placeholder-content">
-              <div class="placeholder-image"></div>
-              <div class="card-info">
-                <h2>{{ weatherType.name }}</h2>
-                <p>영화 정보 준비 중...</p>
+                <span class="like-icon">♥</span>
+                <span class="like-count">{{ getLikeCount(weatherType.playlistId) }}</span>
+              </button>
+            </div>
+
+            <!-- 카드 컨텐츠 -->
+            <div 
+              class="card-content"
+              @click="openModal(weatherType)"
+            >
+              <template v-if="isWeatherDataAvailable(weatherType.key)">
+                <img 
+                  :src="getMoviePoster(weatherType.key)"
+                  :alt="weatherType.name"
+                  class="card-image"
+                  @error="handleImageError"
+                >
+                <div class="card-info">
+                  <h2>{{ weatherType.name }}</h2>
+                  <p>{{ getWeatherMessage(weatherType.key) }}</p>
+                </div>
+              </template>
+              <div v-else class="placeholder-content">
+                <div class="placeholder-image"></div>
+                <div class="card-info">
+                  <h2>{{ weatherType.name }}</h2>
+                  <p>영화 정보 준비 중...</p>
+                </div>
               </div>
             </div>
           </div>
@@ -49,13 +69,7 @@
       </button>
     </div>
 
-    <!-- 에러 상태 표시 -->
-    <div v-else-if="movieStore.error" class="error-state">
-      {{ movieStore.error }}
-      <button @click="retryLoading" class="retry-button">다시 시도</button>
-    </div>
-
-    <!-- 모달 컴포넌트 -->
+    <!-- 기존 모달 컴포넌트 -->
     <Transition name="fade">
       <MovieViewListWeatherModal
         v-if="isModalOpen && isDataReady"
@@ -71,22 +85,33 @@
 import { onMounted, ref, computed } from 'vue'
 import { useMovieStore } from '@/stores/movie'
 import MovieViewListWeatherModal from './MovieViewListWeatherModal.vue'
+import { useAuthStore } from '@/stores/auth';
+import { useRouter } from 'vue-router';
 
+const router = useRouter()
+const authStore = useAuthStore()
 const movieStore = useMovieStore()
 const sliderWrapper = ref(null)
 const selectedWeather = ref(null)
 const selectedIndex = ref(0)
 const isModalOpen = ref(false)
+const likedPlaylists = ref(new Map()) // 플레이리스트 ID별 좋아요 상태 저장
+
+
+// 좋아요 상태와 카운트를 관리하는 Map
+const playlistLikes = ref(new Map())
+// API 인스턴스 생성
+const api = authStore.createAxiosInstance()
 
 const weatherTypes = [
-  { key: 'clear', name: '맑음' },
-  { key: 'clouds', name: '흐림' },
-  { key: 'rain', name: '비' },
-  { key: 'snow', name: '눈' },
-  { key: 'drizzle', name: '이슬비' },
-  { key: 'thunderstorm', name: '천둥번개' },
-  { key: 'mist', name: '안개' },
-  { key: 'dust', name: '미세먼지' }
+  { key: 'clear', name: '맑음', playlistId: 1 },
+  { key: 'clouds', name: '흐림', playlistId: 2 },
+  { key: 'rain', name: '비', playlistId: 3 },
+  { key: 'snow', name: '눈', playlistId: 4 },
+  { key: 'drizzle', name: '이슬비', playlistId: 5 },
+  { key: 'thunderstorm', name: '천둥번개', playlistId: 6 },
+  { key: 'mist', name: '안개', playlistId: 7 },
+  { key: 'dust', name: '미세먼지', playlistId: 8 }
 ]
 
 // 데이터 준비 상태 확인
@@ -162,12 +187,92 @@ const retryLoading = async () => {
   await movieStore.fetchWeatherMovies()
 }
 
+// 플레이 리스트 좋아요
+// 좋아요 관련 메서드들
+// API 인스턴스 생성
+// 좋아요 토글 함수
+const toggleLike = async (playlistId) => {
+  if (!authStore.isAuthenticated) {
+    localStorage.setItem('redirectAfterLogin', router.currentRoute.value.fullPath)
+    router.push('/accounts/login')
+    return
+  }
+
+  try {
+    const response = await api.post(`${movieStore.API_URL}/api/v1/playlists/${playlistId}/like/`)
+    const { is_liked, like_count } = response.data
+    
+    playlistLikes.value.set(playlistId, {
+      isLiked: is_liked,
+      count: like_count
+    })
+
+    showLikeEffect(playlistId)
+  } catch (error) {
+    console.error('좋아요 처리 중 오류가 발생했습니다:', error)
+    if (error.response?.status === 401) {
+      authStore.clearAuth()
+      router.push('/accounts/login')
+    }
+  }
+}
+
+// 좋아요 목록 가져오기
+const fetchLikedPlaylists = async () => {
+  if (!authStore.isAuthenticated) return
+
+  try {
+    const response = await api.get(`${movieStore.API_URL}/api/v1/playlists/liked/`)
+    response.data.playlists.forEach(playlist => {
+      playlistLikes.value.set(playlist.id, {
+        isLiked: true,
+        count: playlist.like_count || 0
+      })
+    })
+  } catch (error) {
+    console.error('좋아요 목록을 불러오는데 실패했습니다:', error)
+    if (error.response?.status === 401) {
+      authStore.clearAuth()
+    }
+  }
+}
+
+// 좋아요 효과를 위한 상태
+const likeEffects = ref(new Map())
+
+// 좋아요 효과 표시 함수
+const showLikeEffect = (playlistId) => {
+  likeEffects.value.set(playlistId, true)
+  setTimeout(() => {
+    likeEffects.value.delete(playlistId)
+  }, 1000)
+}
+
+const isPlaylistLiked = (playlistId) => {
+  return playlistLikes.value.get(playlistId)?.isLiked || false
+}
+
+const getLikeCount = (playlistId) => {
+  return playlistLikes.value.get(playlistId)?.count || 0
+}
+
+const hasLikeEffect = (playlistId) => {
+  return likeEffects.value.has(playlistId)
+}
+
 // 컴포넌트 마운트 시 데이터 로드
 onMounted(async () => {
   try {
-    await movieStore.fetchWeatherMovies()
+    // 인증 상태 체크
+    await authStore.checkAuth()
+    
+    // 영화 데이터와 좋아요 정보 로드
+    await Promise.all([
+      movieStore.fetchWeatherMovies(),
+      authStore.isAuthenticated ? fetchLikedPlaylists() : Promise.resolve()
+    ])
   } catch (err) {
-    console.error('Failed to load weather movies:', err)
+    console.error('초기화 중 오류가 발생했습니다:', err)
   }
 })
 </script>
@@ -294,5 +399,71 @@ onMounted(async () => {
 .fade-enter-from,
 .fade-leave-to {
   opacity: 0;
+}
+
+/* 플레이 리스트 좋아요 관련 */
+
+.like-button-container {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  z-index: 20;
+}
+
+.like-button {
+  background: rgba(255, 255, 255, 0.9);
+  border: none;
+  border-radius: 20px;
+  padding: 5px 12px;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  cursor: pointer;
+  transition: all 0.2s ease;
+  position: relative;
+}
+
+.like-button:hover::after {
+  content: attr(title);
+  position: absolute;
+  top: -30px;
+  left: 50%;
+  transform: translateX(-50%);
+  background: rgba(0, 0, 0, 0.8);
+  color: white;
+  padding: 4px 8px;
+  border-radius: 4px;
+  font-size: 12px;
+  white-space: nowrap;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.2s ease;
+}
+
+.like-button:hover::after {
+  opacity: 1;
+}
+
+.like-button:hover {
+  background: rgba(255, 255, 255, 1);
+  transform: scale(1.05);
+}
+
+.like-button.liked {
+  background: rgba(255, 99, 99, 0.9);
+  color: white;
+}
+
+.like-button.liked:hover {
+  background: rgba(255, 99, 99, 1);
+}
+
+.like-icon {
+  font-size: 16px;
+}
+
+.like-count {
+  font-size: 14px;
+  font-weight: bold;
 }
 </style>
