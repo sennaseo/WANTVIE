@@ -1,41 +1,123 @@
+// stores/auth.js
 import { defineStore } from 'pinia'
 import axios from 'axios'
 
 export const useAuthStore = defineStore('auth', {
   state: () => ({
     user: null,
-    token: null,
+    token: localStorage.getItem('token'),
     isAuthenticated: false,
     API_URL: 'http://127.0.0.1:8000'
   }),
 
+  getters: {
+    // 인증 상태 getter
+    isUserAuthenticated: (state) => {
+      return state.isAuthenticated && !!state.token
+    }
+  },
+
   actions: {
-    // axios 인스턴스 생성
-    createAxiosInstance() {
-      const instance = axios.create({
-        baseURL: this.API_URL,
-        withCredentials: true, // 중요: 쿠키 전송을 위해 필요
-        headers: {
-          'Content-Type': 'application/json',
-          'X-CSRFToken': this.getCSRFToken(),
-        }
-      })
-
-      // 응답 인터셉터 추가
-      instance.interceptors.response.use(
-        response => response,
-        error => {
-          if (error.response?.status === 401) {
-            this.clearAuth()
-          }
-          return Promise.reject(error)
-        }
-      )
-
-      return instance
+    // 인증 초기화
+    async initializeAuth() {
+      console.log('Initializing auth...')
+      const token = localStorage.getItem('token')
+      if (token) {
+        this.token = token
+        await this.checkAuth()
+      }
     },
 
-    // CSRF 토큰 가져오기
+    async login(credentials) {
+      try {
+        console.log('Login attempt with:', credentials)
+        
+        const response = await axios.post(`${this.API_URL}/accounts/login/`, credentials, {
+          withCredentials: true,
+          headers: {
+            'Content-Type': 'application/json',
+            'X-CSRFToken': this.getCSRFToken()
+          }
+        })
+
+        console.log('Login response:', response.data)
+
+        if (response.data.key) {
+          this.token = response.data.key
+          localStorage.setItem('token', response.data.key)
+          this.isAuthenticated = true
+          
+          await this.fetchUserInfo()
+          return true
+        }
+        return false
+      } catch (error) {
+        console.error('Login error:', error)
+        this.clearAuth()
+        throw error
+      }
+    },
+
+    async fetchUserInfo() {
+      try {
+        const response = await axios.get(`${this.API_URL}/accounts/user/`, {
+          headers: {
+            'Authorization': `Token ${this.token}`
+          }
+        })
+        
+        console.log('User info response:', response.data)
+        
+        if (response.data) {
+          this.user = response.data
+          this.isAuthenticated = true
+          return true
+        }
+        return false
+      } catch (error) {
+        console.error('Failed to fetch user info:', error)
+        this.clearAuth()
+        return false
+      }
+    },
+
+    async checkAuth() {
+      const token = localStorage.getItem('token')
+      console.log('Checking auth with token:', token)
+
+      if (!token) {
+        this.clearAuth()
+        return false
+      }
+
+      try {
+        this.token = token
+        const success = await this.fetchUserInfo()
+        this.isAuthenticated = success
+        return success
+      } catch (error) {
+        console.error('Auth check failed:', error)
+        this.clearAuth()
+        return false
+      }
+    },
+
+    async logout() {
+      try {
+        if (this.token) {
+          await axios.post(`${this.API_URL}/accounts/logout/`, {}, {
+            headers: {
+              'Authorization': `Token ${this.token}`
+            }
+          })
+        }
+      } catch (error) {
+        console.error('Logout error:', error)
+      } finally {
+        this.clearAuth()
+      }
+    },
+
     getCSRFToken() {
       const name = 'csrftoken='
       const decodedCookie = decodeURIComponent(document.cookie)
@@ -50,111 +132,39 @@ export const useAuthStore = defineStore('auth', {
       return ''
     },
 
-    // 로그인
-    async login(credentials) {
-      try {
-        const instance = this.createAxiosInstance()
-        const response = await instance.post('/api/v1/accounts/login/', credentials)
-        
-        if (response.data.token) {
-          this.token = response.data.token
-          this.user = response.data.user
-          this.isAuthenticated = true
-          
-          // 토큰을 localStorage에 저장
-          localStorage.setItem('token', response.data.token)
-        }
-        
-        return response
-      } catch (error) {
-        console.error('Login error:', error)
-        throw error
-      }
-    },
-
-    // 로그아웃
-    async logout() {
-      try {
-        const instance = this.createAxiosInstance()
-        
-        // Django 세션 로그아웃
-        await instance.post('/api/v1/accounts/logout/', {}, {
-          headers: {
-            'X-CSRFToken': this.getCSRFToken()
-          }
-        })
-
-        // 로컬 상태 및 스토리지 클리어
-        this.clearAuth()
-        
-        // 페이지 리로드
-        window.location.href = '/'
-      } catch (error) {
-        console.error('Logout error:', error)
-        // 에러가 발생해도 로컬 데이터는 클리어
-        this.clearAuth()
-        throw error
-      }
-    },
-
-    // 강제 로그아웃
-    async forceLogout() {
-      try {
-        const instance = this.createAxiosInstance()
-        
-        // Django 세션 로그아웃 시도
-        await instance.post('/api/v1/accounts/logout/', {}, {
-          headers: {
-            'X-CSRFToken': this.getCSRFToken()
-          }
-        })
-      } catch (error) {
-        console.error('Force logout error:', error)
-      } finally {
-        // 로컬 상태 클리어
-        this.clearAuth()
-        
-        // 모든 쿠키 삭제
-        document.cookie.split(';').forEach(cookie => {
-          document.cookie = cookie
-            .replace(/^ +/, '')
-            .replace(/=.*/, `=;expires=${new Date(0).toUTCString()};path=/;domain=${window.location.hostname}`)
-        })
-        
-        // localStorage 클리어
-        localStorage.clear()
-        
-        // sessionStorage 클리어
-        sessionStorage.clear()
-        
-        // 페이지 리로드
-        window.location.reload()
-      }
-    },
-
-    // 인증 상태 클리어
     clearAuth() {
       this.user = null
       this.token = null
       this.isAuthenticated = false
       localStorage.removeItem('token')
+      console.log('Auth state cleared')
     },
 
-    // 토큰 체크 및 자동 로그인
-    async checkAuth() {
-      const token = localStorage.getItem('token')
-      if (token) {
-        try {
-          const instance = this.createAxiosInstance()
-          const response = await instance.get('/api/v1/accounts/user/')
-          
-          this.user = response.data
-          this.token = token
-          this.isAuthenticated = true
-        } catch (error) {
-          this.clearAuth()
+    createAxiosInstance() {
+      const instance = axios.create({
+        baseURL: this.API_URL,
+        withCredentials: true,
+        headers: {
+          'Content-Type': 'application/json'
         }
-      }
+      })
+
+      instance.interceptors.request.use(
+        config => {
+          if (this.token) {
+            config.headers['Authorization'] = `Token ${this.token}`
+          }
+          
+          if (['post', 'put', 'patch', 'delete'].includes(config.method)) {
+            config.headers['X-CSRFToken'] = this.getCSRFToken()
+          }
+          
+          return config
+        },
+        error => Promise.reject(error)
+      )
+
+      return instance
     }
   }
 })

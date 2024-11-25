@@ -96,7 +96,7 @@ const selectedWeather = ref(null)
 const selectedIndex = ref(0)
 const isModalOpen = ref(false)
 const likedPlaylists = ref(new Map()) // 플레이리스트 ID별 좋아요 상태 저장
-
+const likeEffects = ref(new Map()) // 좋아요 효과를 위한 ref 추가
 
 // 좋아요 상태와 카운트를 관리하는 Map
 const playlistLikes = ref(new Map())
@@ -199,7 +199,17 @@ const toggleLike = async (playlistId) => {
   }
 
   try {
-    const response = await api.post(`${movieStore.API_URL}/api/v1/playlists/${playlistId}/like/`)
+    const instance = authStore.createAxiosInstance()
+    // 인증 토큰을 헤더에 포함
+    const response = await instance.post(`${movieStore.API_URL}/api/v1/playlists/${playlistId}/like/`, {}, {
+      headers: {
+        'X-CSRFToken': authStore.getCSRFToken(),
+        'Authorization': `Token ${authStore.token}`
+      }
+    })
+    
+    console.log('Like response:', response.data)
+    
     const { is_liked, like_count } = response.data
     
     playlistLikes.value.set(playlistId, {
@@ -209,7 +219,7 @@ const toggleLike = async (playlistId) => {
 
     showLikeEffect(playlistId)
   } catch (error) {
-    console.error('좋아요 처리 중 오류가 발생했습니다:', error)
+    console.error('좋아요 처리 중 오류:', error)
     if (error.response?.status === 401) {
       authStore.clearAuth()
       router.push('/accounts/login')
@@ -220,9 +230,13 @@ const toggleLike = async (playlistId) => {
 // 좋아요 목록 가져오기
 const fetchLikedPlaylists = async () => {
   if (!authStore.isAuthenticated) return
-
+  
   try {
-    const response = await api.get(`${movieStore.API_URL}/api/v1/playlists/liked/`)
+    const instance = authStore.createAxiosInstance()
+    // API 엔드포인트 수정
+    const response = await instance.get(`${movieStore.API_URL}/api/v1/playlists/liked/`)
+    console.log('Liked playlists:', response.data) // 디버깅용
+    
     response.data.playlists.forEach(playlist => {
       playlistLikes.value.set(playlist.id, {
         isLiked: true,
@@ -230,15 +244,12 @@ const fetchLikedPlaylists = async () => {
       })
     })
   } catch (error) {
-    console.error('좋아요 목록을 불러오는데 실패했습니다:', error)
+    console.error('좋아요 목록 로드 오류:', error)
     if (error.response?.status === 401) {
       authStore.clearAuth()
     }
   }
 }
-
-// 좋아요 효과를 위한 상태
-const likeEffects = ref(new Map())
 
 // 좋아요 효과 표시 함수
 const showLikeEffect = (playlistId) => {
@@ -263,17 +274,22 @@ const hasLikeEffect = (playlistId) => {
 // 컴포넌트 마운트 시 데이터 로드
 onMounted(async () => {
   try {
-    // 인증 상태 체크
-    await authStore.checkAuth()
-    
-    // 영화 데이터와 좋아요 정보 로드
+    // 명시적으로 인증 상태 체크
+    const isAuthenticated = await authStore.checkAuth()
+    console.log('Authentication status:', isAuthenticated)
+
+    if (isAuthenticated) {
+      console.log('User is authenticated:', authStore.user)
+    }
+
     await Promise.all([
       movieStore.fetchWeatherMovies(),
-      authStore.isAuthenticated ? fetchLikedPlaylists() : Promise.resolve()
+      isAuthenticated ? fetchLikedPlaylists() : Promise.resolve()
     ])
   } catch (err) {
-    console.error('초기화 중 오류가 발생했습니다:', err)
+    console.error('Failed to initialize auth:', error)
   }
+  authStore.initializeAuth()
 })
 </script>
 

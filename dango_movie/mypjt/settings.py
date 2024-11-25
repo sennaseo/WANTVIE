@@ -64,11 +64,17 @@ REST_FRAMEWORK = {
     # Authentication
     "DEFAULT_AUTHENTICATION_CLASSES": [
         "rest_framework.authentication.TokenAuthentication",
+        "rest_framework.authentication.SessionAuthentication",
     ],
     # permission
     "DEFAULT_PERMISSION_CLASSES": [
         "rest_framework.permissions.IsAuthenticated",
     ],
+}
+
+REST_AUTH = {
+    'USE_JWT': False,  # Token 인증 사용
+    'TOKEN_MODEL': 'rest_framework.authtoken.models.Token',
 }
 
 MIDDLEWARE = [
