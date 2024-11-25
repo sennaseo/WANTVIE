@@ -53,6 +53,11 @@ class Playlist(models.Model):
         null=True,
         related_name='created_playlists'
     )
+    like_users = models.ManyToManyField(
+        settings.AUTH_USER_MODEL,
+        related_name='liked_playlists',
+        blank=True
+    )
 
     class Meta:
         ordering = ['-created_at']

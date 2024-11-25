@@ -26,29 +26,7 @@ TMDB_BASE_URL = "https://api.themoviedb.org/3"
 KOBIS_BASE_URL = "http://www.kobis.or.kr/kobisopenapi/webservice/rest/boxoffice/searchDailyBoxOfficeList.json"
 
 
-# #  제목(로마자) 변형
-# def modify_title(title):
-#     """영화 제목 변형"""
-#     # 숫자 변환 (로마자 -> 숫자)
-#     title_variations = [title]  # 원본 제목
-
-#     # 로마자 숫자 변환
-#     if "Ⅰ" in title:
-#         title_variations.append(title.replace("Ⅰ", "1"))
-#         title_variations.append(title.replace("Ⅰ", "I"))
-#     if "Ⅱ" in title:
-#         title_variations.append(title.replace("Ⅱ", "2"))
-#         title_variations.append(title.replace("Ⅱ", "II"))
-#     if "Ⅲ" in title:
-#         title_variations.append(title.replace("Ⅲ", "3"))
-#         title_variations.append(title.replace("Ⅲ", "III"))
-
-#     # 콜론 제거 버전 추가
-#     if ":" in title:
-#         title_variations.append(title.split(":")[0])
-
-#     return title_variations
-
+#  제목(로마자) 변형
 def modify_title(title):
     """
     영화 제목 변형 - 로마자 <-> 숫자 변환 및 부가적인 변형을 처리
@@ -597,7 +575,7 @@ def new_movies_by_genre(request, genre):
         'overview': movie.overview,
         'poster': (
             f"https://image.tmdb.org/t/p/w500{movie.poster_path}"
-            if movie.poster_path else None
+            if movie.poster_path else "포스터가 준비되지 않았습니다"
         ),
         'vote_average': round(movie.vote_average, 1) if movie.vote_average else 0,
         'status': '개봉 예정'
@@ -682,7 +660,7 @@ def new_thriller_movies(request):
         'overview': movie.overview,
         'poster': (
             f"https://image.tmdb.org/t/p/w500{movie.poster_path}"
-            if movie.poster_path else None
+            if movie.poster_path else "포스터가 준비되지 않았습니다"
         ),
         'vote_average': round(movie.vote_average, 1) if movie.vote_average else 0,
         'status': '개봉 예정'
@@ -743,7 +721,7 @@ def new_fantasy_movies(request):
         'title': movie.title,
         'release_date': movie.release_date,
         'overview': movie.overview,
-        'poster': f"https://image.tmdb.org/t/p/w500{movie.poster_path}" if movie.poster_path else None,
+        'poster': f"https://image.tmdb.org/t/p/w500{movie.poster_path}" if movie.poster_path else "포스터가 준비되지 않았습니다",
         'vote_average': round(movie.vote_average, 1) if movie.vote_average else 0,
         'status': '개봉 예정'
     } for movie in playlist.movies.all().order_by('-release_date')]
@@ -803,7 +781,7 @@ def new_war_movies(request):
         'title': movie.title,
         'release_date': movie.release_date,
         'overview': movie.overview,
-        'poster': f"https://image.tmdb.org/t/p/w500{movie.poster_path}" if movie.poster_path else None,
+        'poster': f"https://image.tmdb.org/t/p/w500{movie.poster_path}" if movie.poster_path else "포스터가 준비되지 않았습니다",
         'vote_average': round(movie.vote_average, 1) if movie.vote_average else 0,
         'status': '개봉 예정'
     } for movie in playlist.movies.all().order_by('-release_date')]
@@ -863,7 +841,7 @@ def new_animation_movies(request):
         'title': movie.title,
         'release_date': movie.release_date,
         'overview': movie.overview,
-        'poster': f"https://image.tmdb.org/t/p/w500{movie.poster_path}" if movie.poster_path else None,
+        'poster': f"https://image.tmdb.org/t/p/w500{movie.poster_path}" if movie.poster_path else "포스터가 준비되지 않았습니다",
         'vote_average': round(movie.vote_average, 1) if movie.vote_average else 0,
         'status': '개봉 예정'
     } for movie in playlist.movies.all().order_by('-release_date')]
@@ -1190,7 +1168,6 @@ def toggle_like_playlist(request, playlist_id):
         "like_count": playlist.like_users.count()
     })
 
-# 유저가 좋아요한 플레이 리스트
 @api_view(['GET'])
 @permission_classes([IsAuthenticated])
 def liked_playlists(request):
@@ -1209,7 +1186,10 @@ def liked_playlists(request):
             "movies": [{
                 "id": movie.movie_id,
                 "title": movie.title,
-                "poster": f"https://image.tmdb.org/t/p/w500{movie.poster_path}" if movie.poster_path else None,
+                "poster": (
+                    f"https://image.tmdb.org/t/p/w500{movie.poster_path}"
+                    if movie.poster_path else "포스터가 준비되지 않았습니다"
+                ),
                 "vote_average": round(movie.vote_average, 1)
             } for movie in playlist.movies.all()[:4]]  # 미리보기용 4개만
         } for playlist in playlists]
@@ -1259,7 +1239,7 @@ def movie_detail(request, movie_id):
             'runtime': movie_data.get('runtime'),
             'vote_average': round(movie.vote_average, 1),
             'genres': [genre['name'] for genre in movie_data.get('genres', [])],
-            'poster': f"https://image.tmdb.org/t/p/w500{movie.poster_path}" if movie.poster_path else None
+            'poster': f"https://image.tmdb.org/t/p/w500{movie.poster_path}" if movie.poster_path else "포스터가 준비되지 않았습니다"
         }
         
         # 4. 선택적으로 추가 정보 가져오기
@@ -1661,124 +1641,4 @@ def playlist_detail(request, playlist_id):
         playlist.save()
         return Response(status=status.HTTP_204_NO_CONTENT)
 
-
-# # 박스오피스 디테일(영화진흥위원회 API사용)
-# @api_view(["GET"])
-# def boxoffice_detail(request, movie_id):
-#     # 어제 날짜 구하기 (YYYYMMDD 형식)
-#     yesterday = (datetime.now() - timedelta(days=1)).strftime("%Y%m%d")
-
-#     # 영화진흥위원회 API 파라미터
-#     kobis_url = KOBIS_BASE_URL
-#     kobis_params = {"key": KOBIS_API_KEY, "targetDt": yesterday}
-
-#     response = requests.get(kobis_url, params=kobis_params)
-#     movies = response.json()["boxOfficeResult"]["dailyBoxOfficeList"]
-    
-#     # URL에서 받은 movie_id와 일치하는 영화 찾기
-#     target_movie = None
-#     for movie in movies:
-#         if movie["rank"] == str(movie_id):  # rank와 movie_id 비교
-#             target_movie = movie
-#             break
-    
-#     if not target_movie:
-#         return Response({"error": "해당 영화를 찾을 수 없습니다."}, status=404)
-    
-#     # 기본 영화 정보 구성
-#     movie_info = {
-#         "rank": target_movie["rank"],
-#         "title": target_movie["movieNm"],
-#         "openDate": target_movie["openDt"],
-#         "audiCnt": target_movie["audiCnt"],  # 해당일 관객수
-#         "audiAcc": target_movie["audiAcc"],  # 누적 관객수
-#         "salesAcc": target_movie["salesAcc"],  # 누적 매출액
-#         "salesShare": target_movie["salesShare"],  # 해당일 상영점유율
-#     }
-
-#     # TMDB에서 추가 정보 검색
-#     search_titles = modify_title(target_movie["movieNm"])
-    
-#     found = False
-#     for search_title in search_titles:
-#         if found:
-#             break
-
-#         # TMDB 검색
-#         tmdb_url = f"{TMDB_BASE_URL}/search/movie"
-#         params = {
-#             "api_key": TMDB_API_KEY,
-#             "query": search_title,
-#             "language": "ko-KR",
-#         }
-
-#         r = requests.get(tmdb_url, params=params)
-#         data = r.json()
-
-#         if data["results"]:
-#             result = data["results"][0]
-#             movie_id = result["id"]
-
-#             # 영화 상세 정보 가져오기
-#             detail_url = f"{TMDB_BASE_URL}/movie/{movie_id}"
-#             detail_params = {
-#                 "api_key": TMDB_API_KEY,
-#                 "language": "ko-KR",
-#             }
-#             detail_response = requests.get(detail_url, params=detail_params)
-#             detail_data = detail_response.json()
-
-#             # 영화 정보 추가
-#             movie_info.update({
-#                 "poster": f"https://image.tmdb.org/t/p/w500{result['poster_path']}" if result.get('poster_path') else None,
-#                 "overview": result.get("overview", "줄거리 정보가 없습니다."),
-#                 "vote_average": round(result.get("vote_average", 0), 1),
-#                 "genres": [genre["name"] for genre in detail_data.get("genres", [])],
-#                 "runtime": detail_data.get("runtime"),
-#                 "original_title": detail_data.get("original_title"),
-#                 "release_date": detail_data.get("release_date"),
-#             })
-
-#             # 스틸컷 가져오기
-#             stills_url = f"{TMDB_BASE_URL}/movie/{movie_id}/images"
-#             stills = requests.get(stills_url, params={"api_key": TMDB_API_KEY})
-
-#             if stills.status_code == 200:
-#                 stills_data = stills.json()
-#                 movie_info["stills"] = [
-#                     f"https://image.tmdb.org/t/p/original{img['file_path']}"
-#                     for img in stills_data.get("backdrops", [])[:5]  # 최대 5개
-#                 ]
-
-#             # 출연진 정보 가져오기
-#             credits_url = f"{TMDB_BASE_URL}/movie/{movie_id}/credits"
-#             credits = requests.get(credits_url, params={"api_key": TMDB_API_KEY})
-
-#             if credits.status_code == 200:
-#                 credits_data = credits.json()
-#                 movie_info["cast"] = [
-#                     {
-#                         "name": cast["name"],
-#                         "character": cast["character"],
-#                         "profile_path": f"https://image.tmdb.org/t/p/w185{cast['profile_path']}" if cast.get('profile_path') else None
-#                     }
-#                     for cast in credits_data.get("cast", [])[:5]  # 주요 출연진 5명
-#                 ]
-#             found = True
-
-#     # TMDB에서 검색 결과가 없는 경우
-#     if not found:
-#         movie_info.update({
-#             "poster": None,
-#             "overview": "정보를 찾을 수 없습니다.",
-#             "vote_average": 0,
-#             "genres": [],
-#             "runtime": None,
-#             "original_title": None,
-#             "release_date": None,
-#             "stills": [],
-#             "cast": [],
-#         })
-
-#     return Response(movie_info)
 
