@@ -44,7 +44,6 @@
 </template>
 
 <script setup>
-// script 부분은 동일하게 유지
 import { ref, onMounted } from 'vue';
 import { useReviewStore } from '@/stores/review';
 import { useRouter } from 'vue-router';
@@ -94,22 +93,10 @@ onMounted(() => {
 <style scoped>
 .reviews-section {
   padding: 20px;
-  height: calc(100vh - 700px); /* side-nav 높이에서 상단 여백(헤더, 플레이리스트 등) 제외 */
+  height: calc(100vh - 650px);
   overflow-y: auto;
   position: relative;
   box-sizing: border-box;
-}
-
-.reviews-title {
-  font-size: 24px;
-  font-weight: bold;
-  margin-bottom: 20px;
-  color: #fff;
-  position: sticky;
-  top: 0;
-  background-color: #0f0f0f; /* 부모 컴포넌트의 배경색과 동일하게 설정 */
-  padding: 10px 0;
-  z-index: 1;
 }
 
 .loading,
@@ -131,7 +118,6 @@ onMounted(() => {
   padding-bottom: 20px;
 }
 
-/* 스크롤바 스타일링 */
 .reviews-section::-webkit-scrollbar {
   width: 8px;
 }
@@ -201,7 +187,7 @@ onMounted(() => {
 .review-text {
   line-height: 1.6;
   margin-bottom: 15px;
-  word-break: break-all; /* 긴 텍스트 줄바꿈 */
+  word-break: break-all;
 }
 
 .review-footer {

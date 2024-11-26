@@ -7,6 +7,11 @@ export const useAccountStore = defineStore('account', () => {
   const API_URL = 'http://127.0.0.1:8000'
   const token = ref(localStorage.getItem('token') || null)
   const currentUser = ref(null)
+  const followData = ref({
+    isFollowing: false,
+    followersCount: 0,
+    followingsCount: 0
+  })
 
 
   // 로그인 상태 확인
@@ -27,10 +32,10 @@ export const useAccountStore = defineStore('account', () => {
     }
   )
 
- // userId를 computed로 제공
- const userId = computed(() => currentUser.value?.pk || currentUser.value?.id)
+  // userId를 computed로 제공
+  const userId = computed(() => currentUser.value?.pk || currentUser.value?.id)
 
-  // 사용자 정보 가져오기
+  // 현재 사용자 정보 가져오기
   const fetchCurrentUser = async () => {
     if (!token.value) return null
 
@@ -43,23 +48,21 @@ export const useAccountStore = defineStore('account', () => {
         }
       })
       
-      console.log('User API Response:', response.data)
+      console.log('Current user API response:', response.data)
       
-      // 사용자 정보 설정
       currentUser.value = {
         ...response.data,
-        // pk나 id가 없는 경우를 위한 기본값
-        pk: response.data.pk || response.data.id,
-        id: response.data.id || response.data.pk
+        id: response.data.pk || response.data.id
       }
 
       console.log('Current user set to:', currentUser.value)
       return currentUser.value
     } catch (err) {
-      console.error('Failed to fetch user info:', err)
+      console.error('Failed to fetch current user:', err)
       return null
     }
   }
+
   // 회원가입
   const signUp = async function(payload) {
     try {
@@ -157,16 +160,116 @@ export const useAccountStore = defineStore('account', () => {
   // 스토어 초기화
   initializeStore()
 
+  // 팔로우/팔로잉
+  // 팔로우/언팔로우 토글
+  // 팔로우/언팔로우 토글
+  const toggleFollow = async (userId) => {
+    if (!userId) {
+      console.error('사용자 ID가 필요합니다')
+      return
+    }
+
+    try {
+      const response = await axios({
+        method: 'POST',
+        url: `${API_URL}/api/v1/follow/${userId}`,
+        headers: {
+          Authorization: `Token ${token.value}`
+        }
+      })
+      
+      followData.value = {
+        isFollowing: response.data.is_following,
+        followersCount: response.data.followers_count,
+        followingsCount: response.data.followings_count
+      }
+      
+      return response.data
+    } catch (err) {
+      console.error('팔로우 토글 에러:', err.response?.data || err.message)
+      throw err
+    }
+  }
+
+  // 팔로워 목록 가져오기
+  const getFollowers = async (userId) => {
+    if (!userId) return []
+    
+    try {
+      const response = await axios({
+        method: 'GET',
+        url: `${API_URL}/api/v1/followers/${userId}`,
+        headers: {
+          Authorization: `Token ${token.value}`
+        }
+      })
+      return response.data
+    } catch (err) {
+      console.error('팔로워 목록 조회 에러:', err.response?.data || err.message)
+      return []
+    }
+  }
+
+  // 팔로잉 목록 가져오기
+  const getFollowings = async (userId) => {
+    if (!userId) return []
+    
+    try {
+      const response = await axios({
+        method: 'GET',
+        url: `${API_URL}/api/v1/followings/${userId}`,
+        headers: {
+          Authorization: `Token ${token.value}`
+        }
+      })
+      return response.data
+    } catch (err) {
+      console.error('팔로잉 목록 조회 에러:', err.response?.data || err.message)
+      return []
+    }
+  }
+
+ // dj-rest-auth는 별도의 프로필 엔드포인트가 없으므로 사용자 정보로 대체
+  const getProfileInfo = async (userId) => {
+    try {
+      // 본인 프로필인 경우 현재 사용자 정보 사용
+      if (String(userId) === String(currentUser.value?.id)) {
+        if (!currentUser.value) {
+          await fetchCurrentUser()
+        }
+        return currentUser.value
+      }
+      
+      // 다른 사용자의 기본 정보 반환
+      // 실제 프로필 정보가 필요한 경우 백엔드에 프로필 API 추가 필요
+      return {
+        id: userId,
+        username: `User ${userId}` // 임시 사용자명
+      }
+    } catch (err) {
+      console.error('프로필 정보 조회 에러:', err)
+      throw err
+    }
+  }
+
+  
+
   return { 
     fetchCurrentUser,
     signUp, 
     logIn, 
     logOut, 
-    isLogin, 
+    isLogin: computed(() => token.value !== null), 
     token,
     currentUser, 
     API_URL,
-    checkAuth 
+    checkAuth,
+    // 팔로우/팔로잉
+    followData,
+    toggleFollow,
+    getFollowers,
+    getFollowings,
+    getProfileInfo
   }
 }, {
   persist: {

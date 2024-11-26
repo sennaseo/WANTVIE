@@ -1,94 +1,111 @@
 <template>
-  <div class="profile-container">
-    <!-- 프로필 헤더 -->
+  <div v-if="loading" class="profile-container">
+    <div class="loading">Loading...</div>
+  </div>
+  
+  <div v-else class="profile-container">
     <div class="profile-header">
-      <div class="profile-info">
-        <h1 class="username">김싸피</h1>
-        <div class="stats">
-          <span>팔로워: 0 | 팔로잉: 0</span>
+      <div class="header-content">
+        <div class="profile-image"></div>
+        <div class="profile-info">
+          <h1>{{ profileData?.username || '사용자' }}</h1>
+          <!-- 본인 프로필이 아닐 때만 팔로워/팔로잉 정보와 토글 버튼 표시 -->
+          <p class="follow-info">
+            팔로워: {{ followData.followersCount }} | 팔로잉: {{ followData.followingsCount }}
+          </p>
+          <template v-if="!isOwnProfile">
+            <button
+              v-if="store.isLogin"
+              @click="handleFollowToggle"
+              :class="['follow-btn', { 'following': followData.isFollowing }]"
+            >
+              {{ followData.isFollowing ? '팔로잉' : '팔로우' }}
+            </button>
+          </template>
+          <button 
+            v-if="isOwnProfile"
+            class="edit-btn"
+          >
+            프로필 수정 ✎
+          </button>
         </div>
-        <div class="badge">프로그래머</div>
       </div>
-      <button class="edit-profile">프로필 수정</button>
     </div>
- 
+
     <div class="profile-layout">
-      <!-- 사이드 네비게이션 -->
-      <div class="side-nav">
+      <nav class="side-menu">
         <div class="slider" :style="sliderStyle"></div>
         <button 
-          :class="['nav-btn', { active: activeTab === 'profile' }]"
+          :class="['menu-item', { active: activeTab === 'profile' }]" 
           @click="activeTab = 'profile'"
         >
           My Profile
         </button>
         <button 
-          :class="['nav-btn', { active: activeTab === 'liked' }]"
+          :class="['menu-item', { active: activeTab === 'liked' }]" 
           @click="activeTab = 'liked'"
         >
           Liked List
         </button>
-      </div>
- 
-    <!-- 메인 콘텐츠 영역 -->
-    <div class="main-content">
-      <!-- My Profile 탭 -->
-      <div v-if="activeTab === 'profile'">
-        <h2>나의 플레이 리스트</h2>
-        
-        <!-- 플레이리스트 영역 -->
-        <div class="playlists-container">
-          <!-- 플레이리스트 목록 -->
-          <div class="playlist-list">
-            <div v-for="playlist in myPlaylists" 
-                :key="playlist.id" 
-                class="playlist-item"
-            >
-              <div class="playlist-thumbnail"></div>
-              <div class="playlist-info">
-                <h3>{{ playlist.title }}</h3>
-                <p class="playlist-count">좋아요 {{ playlist.likes }}개</p>
+      </nav>
+
+      <main class="main-content">
+        <template v-if="activeTab === 'profile'">
+          <section class="playlist-section">
+            <h2 v-if="!isOwnProfile">{{profileData?.username}} 님의 플레이 리스트</h2>
+            <h2 v-else> 나의 플레이 리스트</h2>
+            
+            <div class="playlist-grid">
+              <div class="playlist-list">
+                <div 
+                  v-for="playlist in playlists" 
+                  :key="playlist.id" 
+                  class="playlist-item"
+                >
+                  <div class="thumbnail"></div>
+                  <div class="info">
+                    <h3>{{ playlist.title }}</h3>
+                    <p>좋아요 {{ playlist.likes }}개</p>
+                  </div>
+                  <span class="date">{{ playlist.date }}</span>
+                </div>
               </div>
-              <div class="playlist-date">{{ playlist.date }}</div>
-              <button class="more-btn">⋮</button>
-            </div>
-          </div>
 
-          <!-- 플레이리스트 만들기 버튼 -->
-          <div class="create-playlist-box" @click="openCreatePlaylist">
-            <div class="create-content">
-              <div class="plus-icon">+</div>
-              <span>플레이 리스트 만들기</span>
+              <div v-if="isOwnProfile" class="add-playlist">
+                <div class="add-content">
+                  <span class="plus">+</span>
+                  <span class="text">플레이 리스트 만들기</span>
+                </div>
+              </div>
             </div>
-          </div>
-        </div>
- 
-        <!-- 댓글 섹션 -->
-        <h2 class="reviews-title">내가 쓴 리뷰</h2>
-        <ProfileViewReview />
-      </div>
-      <ProfileViewLiked 
-      v-else-if="activeTab === 'liked'" 
-      />
+          </section>
 
-    </div>
+          <section class="review-section">
+            <h2 v-if="isOwnProfile">리뷰</h2>
+            <ProfileViewReview v-if="isOwnProfile" />
+          </section>
+        </template>
+        <ProfileViewLiked v-else />
+      </main>
     </div>
   </div>
- </template>
- 
- <script setup>
- import ProfileViewLiked from '@/components/accounts/ProfileViewLiked.vue';
-import ProfileViewReview from '@/components/accounts/ProfileViewReview.vue';
-import { ref, computed } from 'vue'
- 
- const activeTab = ref('profile')
+</template>
 
- // 슬라이더 위치 계산
-const sliderStyle = computed(() => ({
-  transform: `translateY(${activeTab.value === 'profile' ? '0' : '48px'})`
-}));
- 
- const myPlaylists = ref([
+<script setup>
+import { ref, computed, onMounted, watch } from 'vue';
+import { useRoute, useRouter } from 'vue-router';
+import { useAccountStore } from '@/stores/account';
+import ProfileViewLiked from '@/components/accounts/ProfileViewLiked.vue';
+import ProfileViewReview from '@/components/accounts/ProfileViewReview.vue';
+
+const router = useRouter();
+const route = useRoute();
+const store = useAccountStore();
+const activeTab = ref('profile');
+const loading = ref(true);
+const profileData = ref(null);
+
+const playlists = ref([
   {
     id: 1,
     title: '30분 이내의 짧은 영화 플레이 리스트',
@@ -113,118 +130,150 @@ const sliderStyle = computed(() => ({
     likes: 5,
     date: '2024.05.06'
   }
- ])
- 
- const openCreatePlaylist = () => {
-  // 플레이리스트 생성 모달 열기 로직
-  console.log('Open create playlist modal')
- }
+]);
 
+// route.params.id가 없을 경우 currentUser.id를 사용
+const currentProfileId = computed(() => {
+  return route.params.id || store.currentUser?.id?.toString();
+});
 
- </script>
- 
- <style scoped>
- .profile-container{
-  background-color: #0f0f0f;  /* 더 어두운 블랙 */
-  color: white;
-  padding: 0;
+// 본인 프로필 여부 확인
+const isOwnProfile = computed(() => {
+  if (!store.currentUser || !currentProfileId.value) return false;
+  return String(store.currentUser.id) === String(currentProfileId.value);
+});
+
+const followData = computed(() => store.followData);
+
+const sliderStyle = computed(() => ({
+  transform: `translateY(${activeTab.value === 'profile' ? '0' : '48px'})`
+}));
+
+// 프로필 데이터 로드
+const loadProfileData = async () => {
+  if (!currentProfileId.value) {
+    loading.value = false;
+    return;
+  }
+
+  loading.value = true;
+  try {
+    // 프로필 정보 로드
+    const data = await store.getProfileInfo(currentProfileId.value);
+    profileData.value = data;
+    
+    // 팔로워/팔로잉 정보 업데이트
+    const [followersData, followingsData] = await Promise.all([
+      store.getFollowers(currentProfileId.value),
+      store.getFollowings(currentProfileId.value)
+    ]);
+    
+    store.followData = {
+      followersCount: followersData.length,
+      followingsCount: followingsData.length,
+      isFollowing: store.isLogin && followersData.some(user => 
+        String(user.id) === String(store.currentUser?.id)
+      )
+    };
+  } catch (error) {
+    console.error('프로필 데이터 로드 실패:', error);
+  } finally {
+    loading.value = false;
+  }
+};
+
+// 팔로우/언팔로우 토글 핸들러
+const handleFollowToggle = async () => {
+  if (!route.params.id) return;
+  
+  try {
+    await store.toggleFollow(route.params.id);
+    // 팔로우 토글 후 프로필 데이터 새로고침
+    await loadProfileData();
+  } catch (error) {
+    console.error('팔로우 토글 실패:', error);
+  }
+};
+
+// 컴포넌트 마운트 시 초기화
+onMounted(async () => {
+  if (store.isLogin && !store.currentUser) {
+    await store.fetchCurrentUser();
+  }
+  await loadProfileData();
+});
+
+// 프로필 ID가 변경될 때마다 데이터 다시 로드
+watch(currentProfileId, (newId) => {
+  if (newId) {
+    loadProfileData();
+  }
+});
+
+</script>
+
+<style scoped>
+.profile-container {
+  background: #0f0f0f;
   min-height: 100vh;
- }
-
-.playlists-container {
-  display: grid;
-  grid-template-columns: 3fr 1fr; /* 플레이리스트:만들기 버튼 = 3:1 비율 */
-  gap: 20px;
-  margin-bottom: 40px;
-}
-
-.create-playlist-box {
-  background: #1a1a1a;
-  border-radius: 4px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  cursor: pointer;
-  height: 100%;
-  min-height: 200px;
-  transition: all 0.3s ease;
-}
-
-.create-playlist-box:hover {
-  background: #333;
-}
-
-.create-content {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 15px;
-  color: #666;
-}
-
-.create-playlist-box:hover .create-content {
   color: white;
-}
-
-.plus-icon {
-  font-size: 48px;
-  width: 60px;
-  height: 60px;
-  border: 2px solid;
-  color: #888;
-  border-color: #333;
-  border-radius: 8px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  transition: all 0.3s ease;
-}
-
-.create-playlist-box:hover .plus-icon {
-  border-color: white;
-}
-
-.create-content span {
-  font-size: 16px;
-  text-align: center;
+  padding: 0 20vh;
 }
 
 .profile-header {
+  background: #131313;
+  padding: 40px 0;
+  margin-bottom: 40px;
+}
+
+.header-content {
+  position: relative;
+  width: 100%;
   display: flex;
+  flex-direction: column;
   align-items: center;
-  padding-bottom: 60px;
-  background-color: #181818;
 }
 
-.profile-info{
-  margin: 30px 30px 30px 200px;
+.profile-image {
+  width: 120px;
+  height: 120px;
+  background: #2a2a2a;
+  border-radius: 60px;
+  margin-bottom: 20px;
 }
 
-.username {
+.profile-info {
+  text-align: center;
+}
+
+.profile-info h1 {
   font-size: 28px;
-  margin-bottom: 10px;
+  margin-bottom: 8px;
 }
 
-.stats {
+.follow-info {
   color: #888;
   font-size: 14px;
   margin-bottom: 8px;
 }
 
 .badge {
-  display: inline-block;
   background: #222;
+  color: #888;
   padding: 4px 12px;
   border-radius: 4px;
   font-size: 12px;
-  color: #888;
 }
 
-.edit-profile {
+.edit-btn {
+  position: absolute;
+  top: 0;
+  right: 20px;
   background: none;
   border: none;
   color: #666;
   cursor: pointer;
+  font-size: 14px;
 }
 
 .profile-layout {
@@ -232,73 +281,40 @@ const sliderStyle = computed(() => ({
   gap: 40px;
 }
 
-.side-nav {
+.side-menu {
   width: 180px;
-  height: 100vh;
-  display: flex;
-  flex-direction: column;
-  gap: 20px;
-  background-color: #1a1a1a;
-  align-items: center;
-  font-weight: bold;
-  padding: 0;
-  position: relative; /* 슬라이더를 위한 position 설정 */
+  background: #1a1a1a;
+  border-radius: 8px;
+  overflow: hidden;
+  position: relative;
 }
 
 .slider {
   position: absolute;
-  top: 0; /* 패딩만큼 조정 */
+  top: 0;
   left: 0;
   width: 100%;
-  height: 50px; /* 버튼 높이와 동일하게 */
-  background-color: #0f0f0f;
+  height: 48px;
+  background: #2a2a2a;
   transition: transform 0.3s ease;
   z-index: 0;
 }
 
-/* 슬라이더 배경 */
-.side-nav::before {
-  content: '';
-  position: absolute;
+.menu-item {
   width: 100%;
-  height: 40px; /* 버튼 높이에 맞춤 */
-  transition: transform 0.3s ease;
-  z-index: 0;
-  /* active 상태에 따라 위치 이동 */
-  transform: translateY(var(--slider-position, 0));
-}
-
-/* profile이 active일 때 */
-.nav-btn[data-tab="profile"].active ~ .side-nav::before {
-  --slider-position: 0;
-}
-
-/* liked가 active일 때 */
-.nav-btn[data-tab="liked"].active ~ .side-nav::before {
-  --slider-position: 40px; /* 버튼 높이만큼 이동 */
-}
-
-.nav-btn {
-  width: 100%;
-  background: none;
+  height: 48px;
   border: none;
-  font-size: 15px;
+  background: none;
   color: #888;
-  padding: 8px 0;
-  text-align: left;
+  font-size: 16px;
+  font-weight: bold;
   cursor: pointer;
-  position: relative; /* z-index를 위한 position 설정 */
-  z-index: 1; /* 슬라이더 위에 표시되도록 */
-  transition: color 0.3s ease;
+  position: relative;
+  z-index: 1;
 }
 
-.nav-btn.active {
+.menu-item.active {
   color: white;
-}
-
-/* 호버 효과 */
-.nav-btn:hover:not(.active) {
-  color: #fff;
 }
 
 .main-content {
@@ -306,175 +322,120 @@ const sliderStyle = computed(() => ({
 }
 
 h2 {
-  font-size: 20px;
+  font-size: 24px;
+  font-weight: bold;
   margin-bottom: 20px;
+}
+
+.playlist-grid {
+  display: grid;
+  grid-template-columns: 3fr 1fr;
+  gap: 20px;
+  margin-bottom: 40px;
 }
 
 .playlist-list {
   display: flex;
   flex-direction: column;
-  gap: 15px;
+  gap: 12px;
 }
 
-
-/* 플레이리스트 아이템 스타일 수정 */
 .playlist-item {
-  background: #1a1a1a;  /* 더 어두운 배경 */
-  padding: 15px;
-  border-radius: 4px;
   display: flex;
   align-items: center;
-  gap: 15px;
-  cursor: pointer;
-  transition: background-color 0.3s ease;
+  background: #1a1a1a;
+  padding: 15px;
+  border-radius: 8px;
 }
 
-.playlist-item:hover {
-  background: #222;
-}
-
-.playlist-thumbnail {
+.thumbnail {
   width: 50px;
   height: 50px;
-  background: #333;
+  background: #2a2a2a;
   border-radius: 4px;
-}
-
-.playlist-info {
-  flex: 1;
-}
-
-.playlist-info h3 {
-  font-size: 15px;
-  color: #fff;
-  margin-bottom: 4px;
-}
-
-.playlist-count {
-  font-size: 13px;
-  color: #888;
-}
-
-.playlist-date {
-  color: #888;
-  font-size: 13px;
-  margin-left: auto;
   margin-right: 15px;
 }
 
-.more-btn {
-  background: none;
-  border: none;
-  color: #666;
-  font-size: 20px;
-  cursor: pointer;
+.info {
+  flex: 1;
 }
 
-/* 리뷰 섹션 */
-.reviews-title {
-  font-size: 24px;
-  font-weight: bold;
-  margin-bottom: 0;
-  color: #fff;
-  position: sticky;
-  top: 0;
-  padding: 0;
-  z-index: 1;
-}
-.reviews-section {
-  margin-top: 10px;
-  border-top: 1px solid #222;
-  padding-top: 40px;
-}
-.reviews-list {
-  display: flex;
-  flex-direction: column;
-  gap: 15px;
-}
-
-.review-item {
-  background: #1a1a1a;
-  padding: 20px;
-  border-radius: 4px;
-  margin-bottom: 15px;
-}
-
-.review-content {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-}
-
-.review-thumbnail {
-  width: 100px;
-  height: 100px;
-  background: #333;
-  border-radius: 4px;
-  margin-bottom: 10px;
-}
-
-.review-text {
+.info h3 {
   font-size: 15px;
-  color: white;
-  margin: 15px 0;
+  margin-bottom: 4px;
 }
 
-.review-footer {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-}
-
-.review-date {
+.info p {
   color: #888;
   font-size: 13px;
 }
 
-/* 버튼 스타일 */
-.more-btn {
+.date {
   color: #888;
-  font-size: 20px;
-  padding: 0 10px;
+  font-size: 13px;
 }
 
-.view-btn {
+.add-playlist {
   background: #1a1a1a;
-  border: 1px solid #333;
-  color: #888;
-  padding: 6px 16px;
-  border-radius: 20px;
-  font-size: 13px;
+  border-radius: 8px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
   cursor: pointer;
+  min-height: 200px;
 }
 
- .content-header {
+.add-content {
   display: flex;
-  justify-content: space-between;
+  flex-direction: column;
   align-items: center;
-  margin-bottom: 20px;
- }
- 
- .create-playlist-btn {
-  display: flex;
-  align-items: center;
-  gap: 10px;
+  gap: 15px;
   color: #666;
-  cursor: pointer;
-  font-size: 14px;
- }
- 
- .create-playlist-btn:hover {
-  color: white;
- }
- 
- .create-playlist-btn:hover .plus-icon {
-  border-color: white;
- }
-
- .liked-list h2 {
-  margin-bottom: 30px;
-  font-size: 24px;
 }
 
+.plus {
+  width: 60px;
+  height: 60px;
+  border: 2px solid #333;
+  border-radius: 8px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 32px;
+}
 
- </style>
+.add-playlist:hover {
+  background: #222;
+}
+
+.add-playlist:hover .plus {
+  border-color: #666;
+  color: white;
+}
+
+.follow-btn {
+  padding: 8px 24px;
+  border-radius: 20px;
+  border: 1px solid #666;
+  background: transparent;
+  color: white;
+  cursor: pointer;
+  transition: all 0.3s ease;
+  font-size: 14px;
+  margin-top: 12px;
+}
+
+.follow-btn:hover {
+  background: #333;
+}
+
+.follow-btn.following {
+  background: #666;
+  border-color: transparent;
+}
+
+.follow-btn.following:hover {
+  background: #ff4444;
+  border-color: #ff4444;
+}
+</style>

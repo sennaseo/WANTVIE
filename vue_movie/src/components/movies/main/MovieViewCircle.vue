@@ -18,7 +18,6 @@
           >
           <div class="wave-overlay"></div>
           <div class="content">
-            <button class="play-btn"><span class="play-icon"></span></button>
             <div class="date">{{ item.subtitle }}</div>
             <h2 class="title">{{ item.title }}</h2>
             <p class="description">{{ item.description }}</p>
@@ -222,7 +221,6 @@ onMounted(async () => {
   height: 100%;
   border-radius: 50%;
   overflow: hidden;
-  border: 4px solid rgb(134, 134, 134);
   background-color: #0e0e0e;;
 }
 
@@ -398,29 +396,6 @@ onMounted(async () => {
 }
 
 /* content 트랜지션 효과 추가 */
-.play-btn {
-  width: 50px;
-  height: 50px;
-  border-radius: 50%;
-  background: rgb(226, 226, 226);
-  border: none;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  cursor: pointer;
-  transition: all 0.6s ease 0.3s;
-  z-index: 10;
-}
-
-.play-icon {
-  width: 0;
-  height: 0;
-  border-style: solid;
-  border-width: 8px 0 8px 12px;
-  border-color: transparent transparent transparent #ffffff;
-  margin-left: 3px;
-}
-
 .date { 
   transform: translateY(20px);
   transition: all 0.6s ease 0.3s;

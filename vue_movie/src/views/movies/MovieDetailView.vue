@@ -81,12 +81,19 @@
         <!-- 리뷰 목록 -->
         <div class="reply-section">
           <div v-for="review in reviewStore.reviews" :key="review.id" class="reply-item">
-            <div class="reply-avatar"></div>
+            <div 
+              class="reply-avatar cursor-pointer"
+              @click="navigateToProfile(review.user.id)"
+            ></div>
             <div class="reply-content">
               <div class="review-header">
                 <div class="review-user-date">
-
-                  <span class="review-username">{{ review.username }}</span>
+                  <span 
+                    class="review-username cursor-pointer"
+                    @click="navigateToProfile(review.user.id)"
+                  >
+                    {{ review.username }}
+                  </span>
                   <span class="review-date">{{ formatDate(review.created_at) }}</span>
                 </div>
                 <span class="review-rating">⭐ {{ review.rank }}</span>
@@ -100,7 +107,6 @@
                   삭제
                 </button>
               </div>
-              <!-- reviewId를 명시적으로 전달 -->
               <MovieDetailViewComment 
                 :review-id="review.id" 
                 @comment-added="refreshReviews"
@@ -109,7 +115,6 @@
             </div>
           </div>
 
-          <!-- 리뷰가 없을 때 메시지 -->
           <div v-if="!reviewStore.reviews.length" class="no-reviews">
             첫 리뷰를 작성해보세요.
           </div>
@@ -157,7 +162,7 @@
 
 <script setup>
 import { ref, onMounted, onBeforeUnmount, computed } from 'vue'
-import { useRoute } from 'vue-router'
+import { useRoute, useRouter  } from 'vue-router'
 import { useMovieStore } from '@/stores/movie'
 import { useReviewStore } from '@/stores/review';
 import { useAccountStore } from '@/stores/account';
@@ -166,12 +171,22 @@ import MovieDetailViewReview from '@/components/movies/detail/MovieDetailViewRev
 import MovieDetailViewComment from '@/components/movies/detail/MovieDetailViewComment.vue';
 
 const accountStore = useAccountStore()
+const router = useRouter()
 const route = useRoute()
 const store = useMovieStore()
 const reviewStore = useReviewStore()
 const movie = computed(() => store.movieDetail)
 const showReviewModal = ref(false)
 const editingReview = ref(null)
+
+// 프로필 페이지로 이동하는 함수
+const navigateToProfile = (userId) => {
+  if (!userId) return;
+  router.push({
+    name: 'ProfileView',
+    params: { id: userId }
+  });
+}
 
 // 리뷰 모달 토글
 const toggleReviewModal = () => {
@@ -704,5 +719,29 @@ button {
   display: flex;
   align-items: center;
   gap: 4px;
+}
+
+.cursor-pointer {
+  cursor: pointer;
+}
+
+.cursor-pointer:hover {
+  opacity: 0.8;
+}
+
+.review-username {
+  transition: color 0.2s ease;
+}
+
+.review-username:hover {
+  color: #fff;
+}
+
+.reply-avatar {
+  transition: opacity 0.2s ease;
+}
+
+.reply-avatar:hover {
+  opacity: 0.8;
 }
 </style>

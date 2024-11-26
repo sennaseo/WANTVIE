@@ -7,7 +7,7 @@
       <a href="#" class="nav-link">Ticket Info</a>
     </nav>
       <!-- 로그인 상태에 따라 다른 버튼들 표시 -->
-      <div class="auth-buttons" v-if="!accountStore.isLogin">
+      <div class="auth-buttons" v-if="!store.isLogin">
         <RouterLink 
           class="nav-btn login-btn" 
           :to="{name: 'LogInView'}"
@@ -27,7 +27,7 @@
         </button>
         <RouterLink 
           class="nav-btn" 
-          :to="{name: 'ProfileView'}"
+          :to="{name: 'ProfileView', params: { id: store.currentUser?.id }}"
         >
           Profile
         </RouterLink>
@@ -40,13 +40,13 @@
 <script setup>
 import { RouterLink, RouterView } from 'vue-router'
 import { useAccountStore } from '@/stores/account'  // store import
-
-// account store 사용
-const accountStore = useAccountStore()
-
-import { ref } from 'vue'
+import { onMounted, ref } from 'vue'
 import { useAuthStore } from '@/stores/auth'
 import { useRouter } from 'vue-router'
+
+// account store 사용
+const store = useAccountStore()
+
 
 const authStore = useAuthStore()
 const router = useRouter()
@@ -54,8 +54,14 @@ const isLoading = ref(false)
 const showForceLogout = ref(false)
 
 const handleLogout = async () => {
-  await accountStore.logOut()
+  await store.logOut()
 }
+
+onMounted(async () => {
+  if (store.isLogin && !store.currentUser) {
+    await store.fetchCurrentUser()
+  }
+})
 </script>
 
 <style scoped>

@@ -41,11 +41,26 @@ const router = createRouter({
       component: LogInView
     },
     {
-      path: '/accounts/profile',
+      path: '/profile/:id',
       name: 'ProfileView',
       component: ProfileView,
-      beforeEnter: requireAuth  // 프로필 페이지는 인증 필요
-
+      beforeEnter: async (to, from, next) => {
+        const store = useAccountStore()
+        
+        // id가 없고 로그인된 경우, 현재 사용자의 id로 리다이렉트
+        if (!to.params.id && store.isLogin) {
+          if (!store.currentUser) {
+            await store.fetchCurrentUser()
+          }
+          if (store.currentUser) {
+            next({ name: 'ProfileView', params: { id: store.currentUser.id } })
+          } else {
+            next()
+          }
+        } else {
+          next()
+        }
+      } // 프로필 페이지는 인증 필요
     },
     {
       path: '/movies/:id',

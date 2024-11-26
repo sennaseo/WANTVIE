@@ -1,5 +1,5 @@
 <template>
-  <div class="modal-wrapper" @click="$emit('close')">
+  <div class="modal-wrapper" @click="$emit('close')" v-if="isDataValid">
     <div class="modal-content" @click.stop>
       <!-- Now Playing Section -->
       <div class="modal-card">
@@ -10,8 +10,8 @@
             <div class="header">
               <div class="title-group">
                 <h2>Now Playing</h2>
-                <h3>{{ currentMovie.title }}</h3>
-                <p class="date">{{ currentMovie.release_date }}</p>
+                <h3>{{ currentMovie?.title || 'Loading...' }}</h3>
+                <p class="date">{{ currentMovie?.release_date || '' }}</p>
               </div>
             </div>
             
@@ -59,8 +59,8 @@
                 :style="{ transform: `translateX(${-currentIndex * 200}px)` }"
               >
                 <div
-                  v-for="(movie, index) in movies"
-                  :key="movie.id"
+                  v-for="(movie, index) in validMovies"
+                  :key="movie.id || index"
                   class="movie-card"
                   :class="{ 
                     'active': index === currentIndex,
@@ -71,15 +71,16 @@
                   <div class="rating" v-if="index === currentIndex">⭐️⭐️⭐️</div>
                   <div class="poster-container">
                     <img 
-                      :src="movie.poster" 
-                      :alt="movie.title"
+                      :src="movie.poster || '/placeholder-image.jpg'" 
+                      :alt="movie.title || 'Movie poster'"
                       class="playlist-poster"
+                      @error="handleImageError"
                     />
                     <img :src="wheelImage" alt="Film wheel" class="wheel-mini" />
                   </div>
                   <div class="movie-info">
-                    <p class="title">{{ movie.title }}</p>
-                    <p class="date">{{ movie.release_date }}</p>
+                    <p class="title">{{ movie.title || 'Unknown Title' }}</p>
+                    <p class="date">{{ movie.release_date || 'Release date not available' }}</p>
                   </div>
                 </div>
               </div>
@@ -88,7 +89,7 @@
             <button 
               class="nav-button next" 
               @click="nextMovie"
-              :disabled="currentIndex === movies.length - 1"
+              :disabled="currentIndex === validMovies.length - 1"
             >›</button>
           </div>
         </div>
@@ -108,15 +109,16 @@
               <span v-else>♡</span>
             </button>
             <div class="title-group">
-              <h3>{{ currentMovie.title }}</h3>
+              <h3>{{ currentMovie?.title || 'Loading...' }}</h3>
             </div>
           </div>
-          <div class="overview-body">
+          <div class="overview-body" v-if="currentMovie">
             <div class="poster-container">
               <img 
-              :src="currentMovie.poster" 
-              :alt="currentMovie.title"
-              class="movie-poster"
+                :src="currentMovie.poster || '/placeholder-image.jpg'" 
+                :alt="currentMovie.title || 'Movie poster'"
+                class="movie-poster"
+                @error="handleImageError"
               />
             </div>
             <div class="overview-title-text">
@@ -125,11 +127,12 @@
               </div>
               <div class="overview-container">
                 <p class="overview-text">
-                  {{ currentMovie.overview }}
+                  {{ currentMovie.overview || 'Overview not available' }}
                 </p>
                 <button 
                   @click="goToDetail"
                   class="detail-button"
+                  v-if="currentMovie.id"
                 >
                   <span class="detail-text">상세보기</span>
                   <span class="arrow">→</span>
@@ -144,24 +147,29 @@
 </template>
 
 <script setup>
-import { ref, computed } from 'vue'
+import { ref, computed, onMounted, watch } from 'vue'
 import { useMovieStore } from '@/stores/movie'
 import { useAccountStore } from '@/stores/account'
 import { useRouter } from 'vue-router'
-import { useEmitAsProps } from 'radix-vue'
-// Props 정의
+
+// Props 정의와 유효성 검사 강화
 const props = defineProps({
   movies: {
     type: Array,
-    required: true
+    required: true,
+    validator: (value) => {
+      return Array.isArray(value) && value.length > 0
+    }
   },
   initial: {
     type: Number,
-    default: 0
+    default: 0,
+    validator: (value) => {
+      return typeof value === 'number' && value >= 0
+    }
   }
 })
 
-// Emits 정의
 const emit = defineEmits(['close'])
 
 // Composition API hooks
@@ -170,20 +178,48 @@ const movieStore = useMovieStore()
 const accountStore = useAccountStore()
 
 // 반응형 상태
-const currentIndex = ref(props.initial)
+const currentIndex = ref(0)
 const isPlaying = ref(true)
 const progress = ref(30)
 
-// 컴퓨티드 속성
-const currentMovie = computed(() => props.movies[currentIndex.value])
-const isMovieLiked = computed(() => 
-  movieStore.isMovieLiked(currentMovie.value?.id)
-)
+// 데이터 유효성 확인을 위한 computed 속성
+const isDataValid = computed(() => {
+  return props.movies && Array.isArray(props.movies) && props.movies.length > 0
+})
+
+// 유효한 영화 목록 필터링
+const validMovies = computed(() => {
+  if (!isDataValid.value) return []
+  return props.movies.map(movie => ({
+    id: movie?.id,
+    title: movie?.title || 'Unknown Title',
+    poster: movie?.poster || '/placeholder-image.jpg',
+    release_date: movie?.release_date || 'Release date not available',
+    overview: movie?.overview || 'Overview not available'
+  }))
+})
+
+// 현재 선택된 영화 정보
+const currentMovie = computed(() => {
+  if (!isDataValid.value || currentIndex.value >= validMovies.value.length) {
+    return null
+  }
+  return validMovies.value[currentIndex.value]
+})
 
 // 이미지 URL
 const wheelImage = new URL('@/assets/wheel.png', import.meta.url).href
 
+// 좋아요 상태
+const isMovieLiked = computed(() => 
+  currentMovie.value?.id ? movieStore.isMovieLiked(currentMovie.value.id) : false
+)
+
 // 메서드들
+const handleImageError = (event) => {
+  event.target.src = '/placeholder-image.jpg'
+}
+
 const togglePlay = () => {
   isPlaying.value = !isPlaying.value
 }
@@ -195,12 +231,14 @@ const prevMovie = () => {
 }
 
 const nextMovie = () => {
-  if (currentIndex.value < props.movies.length - 1) {
+  if (currentIndex.value < validMovies.value.length - 1) {
     currentIndex.value++
   }
 }
 
 const handleLike = async () => {
+  if (!currentMovie.value?.id) return
+  
   try {
     if (!accountStore.isLogin) {
       router.push('/login')
@@ -213,18 +251,33 @@ const handleLike = async () => {
 }
 
 const handleMovieClick = (movie) => {
-  // 현재 영화의 ID를 사용하여 상세 페이지로 이동
+  if (!movie?.id) return
+  
   router.push(`/movies/${movie.id}`)
-  // 모달 닫기 이벤트 발생
   emit('close')
 }
 
 const goToDetail = () => {
-  // 현재 영화의 ID를 사용하여 상세 페이지로 이동
+  if (!currentMovie.value?.id) return
+  
   router.push(`/movies/${currentMovie.value.id}`)
-  // 모달 닫기 이벤트 발생
   emit('close')
 }
+
+// 컴포넌트 초기화
+onMounted(() => {
+  // 초기 인덱스 설정 (유효성 검사 포함)
+  if (props.initial >= 0 && props.initial < props.movies.length) {
+    currentIndex.value = props.initial
+  }
+})
+
+// props 변경 감지
+watch(() => props.initial, (newValue) => {
+  if (newValue >= 0 && newValue < props.movies.length) {
+    currentIndex.value = newValue
+  }
+})
 </script>
 
 <style scoped>

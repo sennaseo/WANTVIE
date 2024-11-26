@@ -68,10 +68,10 @@
       </button>
     </div>
 
-    <!-- 기존 모달 컴포넌트 -->
+    <!-- 수정된 모달 컴포넌트 -->
     <Transition name="fade">
       <MovieViewListWeatherModal
-        v-if="isModalOpen && isDataReady"
+        v-if="isModalOpen && isDataReady && currentMovies.length > 0"
         :movies="currentMovies"
         :initial="selectedIndex"
         @close="closeModal"
@@ -79,6 +79,7 @@
     </Transition>
   </div>
 </template>
+
 
 <script setup>
 import { onMounted, ref, computed, onUnmounted } from 'vue'
@@ -112,16 +113,20 @@ const weatherTypes = [
   { key: 'dust', name: '미세먼지', playlistId: 8 }
 ]
 
-// 데이터 준비 상태 확인
+// 데이터 준비 상태 확인 수정
 const isDataReady = computed(() => {
-  return Object.values(movieStore.weatherMovies).some(weather => weather !== null)
+  return movieStore.weatherMovies && 
+         Object.keys(movieStore.weatherMovies).length > 0 && 
+         Object.values(movieStore.weatherMovies).some(weather => weather !== null)
 })
 
 // 특정 날씨의 데이터 사용 가능 여부 확인
 const isWeatherDataAvailable = (weatherKey) => {
   return (
+    movieStore.weatherMovies &&
     movieStore.weatherMovies[weatherKey] &&
     movieStore.weatherMovies[weatherKey].movies &&
+    Array.isArray(movieStore.weatherMovies[weatherKey].movies) &&
     movieStore.weatherMovies[weatherKey].movies.length > 0
   )
 }
@@ -129,14 +134,15 @@ const isWeatherDataAvailable = (weatherKey) => {
 // 안전하게 포스터 URL 가져오기
 const getMoviePoster = (weatherKey) => {
   if (isWeatherDataAvailable(weatherKey)) {
-    return movieStore.weatherMovies[weatherKey].movies[0].poster
+    const movie = movieStore.weatherMovies[weatherKey].movies[0]
+    return movie && movie.poster ? movie.poster : '/placeholder-image.jpg'
   }
-  return '/placeholder-image.jpg' // 기본 이미지 경로
+  return '/placeholder-image.jpg'
 }
 
 // 안전하게 날씨 메시지 가져오기
 const getWeatherMessage = (weatherKey) => {
-  return movieStore.weatherMovies[weatherKey]?.message || '추천 영화를 준비 중입니다'
+  return movieStore.weatherMovies?.[weatherKey]?.message || '추천 영화를 준비 중입니다'
 }
 
 // 현재 선택된 영화 목록 가져오기
@@ -144,8 +150,9 @@ const currentMovies = computed(() => {
   if (!selectedWeather.value || !isWeatherDataAvailable(selectedWeather.value.key)) {
     return []
   }
-  return movieStore.weatherMovies[selectedWeather.value.key].movies
+  return movieStore.weatherMovies[selectedWeather.value.key].movies || []
 })
+
 
 // 슬라이더 제어
 const slideLeft = () => {
@@ -161,18 +168,27 @@ const slideRight = () => {
 }
 
 // 모달 제어
-const openModal = (weatherType) => {
-  if (isWeatherDataAvailable(weatherType.key)) {
-    selectedWeather.value = weatherType
-    selectedIndex.value = weatherTypes.findIndex(w => w.key === weatherType.key)
-    isModalOpen.value = true
-    document.body.style.overflow = 'hidden'
+const openModal = async (weatherType) => {
+  try {
+    if (isWeatherDataAvailable(weatherType.key)) {
+      selectedWeather.value = weatherType
+      selectedIndex.value = weatherTypes.findIndex(w => w.key === weatherType.key)
+      // 데이터가 있는지 한번 더 확인
+      if (currentMovies.value.length > 0) {
+        isModalOpen.value = true
+        document.body.style.overflow = 'hidden'
+      }
+    }
+  } catch (error) {
+    console.error('Error opening modal:', error)
+    // 에러 처리 로직 추가
   }
 }
-
 const closeModal = () => {
   isModalOpen.value = false
   document.body.style.overflow = 'auto'
+  selectedWeather.value = null
+  selectedIndex.value = 0
 }
 
 // 이미지 로드 실패 처리
@@ -238,6 +254,10 @@ onMounted(async () => {
 
 onUnmounted(() => {
   movieStore.resetPlaylistLikes()
+  // 모달이 열려있다면 닫기
+  if (isModalOpen.value) {
+    closeModal()
+  }
 })
 </script>
 
