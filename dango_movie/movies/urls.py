@@ -53,8 +53,10 @@ urlpatterns = [
     path('comments/<int:comment_id>/', views.comment_update_delete, name='comment_update_delete'),
 
     # 리뷰와 댓글 조회
+
+    path('movies/<int:movie_id>/generate_review_summary_api/', views.generate_review_summary_api, name='generate_review_summary_api'),
     path('movies/<int:movie_id>/reviews_comments/', views.movie_reviews_with_comments, name='movie_reviews_with_comments'),
-    path('user/reviews_comments/', views.user_reviews_with_comments, name='user_reviews_with_comments'),
+    path('user/<int:user_id>/reviews_comments/', views.user_reviews_with_comments, name='user_reviews_with_comments'),
 
     # 팔로잉/팔로우
     path('follow/<int:user_id>',views.toggle_follow),

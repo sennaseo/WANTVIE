@@ -62,6 +62,8 @@ class ReviewSerializer(serializers.ModelSerializer):
     user = UserSerializer(read_only=True)
     movie_title = serializers.CharField(source='movie.title', read_only=True)
     created_at = serializers.DateTimeField(format="%Y-%m-%d %H:%M", read_only=True)
+    movie_id = serializers.IntegerField(source='movie.movie_id', read_only=True)  # 추가
+    movie_poster = serializers.CharField(source='movie.poster_path', read_only=True)  # 추가
     updated_at = serializers.DateTimeField(format="%Y-%m-%d %H:%M", read_only=True)
     username = serializers.CharField(source='user.username', read_only=True)
     
@@ -77,6 +79,8 @@ class ReviewSerializer(serializers.ModelSerializer):
             'user',
             'username',
             'movie_title',
+            'movie_id',      # 추가
+            'movie_poster',  # 추가
         ]
         read_only_fields = ['user', 'movie']
 
@@ -89,6 +93,9 @@ class ReviewSerializer(serializers.ModelSerializer):
 
 class CommentSerializer(serializers.ModelSerializer):
     username = serializers.CharField(source='user.username', read_only=True)
+    movie_id = serializers.IntegerField(source='review.movie.movie_id', read_only=True)  # 추가
+    movie_title = serializers.CharField(source='review.movie.title', read_only=True)  # 추가
+    movie_poster = serializers.CharField(source='review.movie.poster_path', read_only=True)  # 추가
     
     class Meta:
         model = Comment
@@ -100,6 +107,9 @@ class CommentSerializer(serializers.ModelSerializer):
             'review', 
             'user',
             'username'
+            'movie_id',      # 추가
+            'movie_title',   # 추가
+            'movie_poster'   # 추가
         )
         read_only_fields = ('user','review')
 
