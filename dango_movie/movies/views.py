@@ -231,6 +231,7 @@ def new_movies(request):
 
 # 무작위 배우 출연작 리스트
 @api_view(['GET'])
+@permission_classes([AllowAny])
 def random_actor_movies(request):
     """무작위 배우의 출연작품 조회"""
     try:
@@ -310,6 +311,7 @@ def random_actor_movies(request):
 
 # 무작위 장르 플레이 리스트
 @api_view(['GET'])
+@permission_classes([AllowAny])
 def random_genre_movies(request):
     """무작위 장르의 영화 목록 조회"""
     try:
@@ -383,6 +385,7 @@ def random_genre_movies(request):
 
 # 랜덤 추천 플레이 리스트
 @api_view(["GET"])
+@permission_classes([AllowAny])
 def recommend_movies(request):
     """무작위 플레이리스트 추천"""
     # 1. 인증 확인
