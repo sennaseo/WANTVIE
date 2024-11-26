@@ -106,7 +106,7 @@ class CommentSerializer(serializers.ModelSerializer):
             'updated_at', 
             'review', 
             'user',
-            'username'
+            'username',
             'movie_id',      # 추가
             'movie_title',   # 추가
             'movie_poster'   # 추가
