@@ -109,7 +109,7 @@ onMounted(() => {
 
 .generate-button {
   padding: 8px 16px;
-  background: #2563eb;
+  background: #146b20;
   color: white;
   border: none;
   border-radius: 4px;
@@ -118,7 +118,7 @@ onMounted(() => {
 }
 
 .generate-button:hover:not(:disabled) {
-  background: #1d4ed8;
+  background: #30a03f;
 }
 
 .generate-button:disabled {
@@ -137,7 +137,7 @@ onMounted(() => {
 .ai-loader {
   width: 40px;
   height: 40px;
-  border: 3px solid #2563eb;
+  border: 3px solid #19a13b;
   border-radius: 50%;
   border-top-color: transparent;
   animation: spin 1s linear infinite;
@@ -203,7 +203,7 @@ onMounted(() => {
   content: "•";
   position: absolute;
   left: 8px;
-  color: #2563eb;
+  color: #1e863d;
 }
 
 .summary-footer {

@@ -2,7 +2,7 @@
   <div class="container">
     <div class="playlist-container">
       <div class="header">
-        <h2 class="main-title">인기곡</h2>
+        <h2 class="main-title">평점 순 영화</h2>
         <div class="header-buttons">
           <button class="more-button">더보기</button>
         </div>
@@ -32,29 +32,26 @@
                     class="chart-section"
                   >
                     <div 
-                      v-for="item in section.items" 
-                      :key="item.rank" 
+                      v-for="movie in section.items" 
+                      :key="movie.id" 
                       class="chart-item"
-                      @click="goToPlaylist(item.type)"
+                      @click="goToMovie(movie.id)"
                     >
-                      <span class="rank" :class="{ 'up': item.trending === 'up', 'down': item.trending === 'down' }">
-                        {{ item.rank }}
+                      <span class="rank">
+                        {{ movie.rank }}
                       </span>
                       <div class="thumbnail">
                         <img 
-                          :src="item.image" 
-                          :alt="item.title"
+                          :src="movie.poster" 
+                          :alt="movie.title"
                           @error="handleImageError"
                           loading="lazy"
                           class="thumbnail-img"
                         >
                       </div>
                       <div class="song-info">
-                        <h3>{{ item.title }}</h3>
-                        <p>{{ item.artist }}</p>
-                      </div>
-                      <div class="trend-indicator" :class="item.trending">
-                        {{ getTrendIcon(item.trending) }}
+                        <h3>{{ movie.title }}</h3>
+                        <p>{{ formatDate(movie.release_date) }} • ⭐ {{ movie.vote_average }}</p>
                       </div>
                     </div>
                   </div>
@@ -76,14 +73,15 @@
   </div>
 </template>
 
-
 <script setup>
 import { ref, computed, onMounted, onUnmounted } from 'vue'
 import { useRouter } from 'vue-router'
+import axios from 'axios'
 
 const router = useRouter()
 const currentPage = ref(0)
 const sliderRef = ref(null)
+const movies = ref([])
 
 const getInitialScreenSize = () => {
   if (typeof window === 'undefined') return 1200
@@ -96,7 +94,6 @@ const showAllSections = computed(() => {
   return screenWidth.value >= 2400
 })
 
-// 페이지당 섹션 수 결정
 const sectionsPerPage = computed(() => {
   if (screenWidth.value >= 2400) return 4
   if (screenWidth.value >= 1200) return 3
@@ -104,67 +101,36 @@ const sectionsPerPage = computed(() => {
   return 1
 })
 
-const chartSections = [
-  {
-    id: 1,
-    items: [
-      { rank: 1, title: "Si Antes Te Hubiera Conocido", artist: "KAROL G", trending: "up", type: "pop", image: "@/assets/cat.png" },
-      { rank: 2, title: "Hoy", artist: "Valentino Merlo 맺 The La Planta", trending: "down", type: "pop", image: "@/assets/cat.png" },
-      { rank: 3, title: "Pa´ Que Te Acuerdes | CROSSOVER #8", artist: "Big One, Tiago PZK", trending: "neutral", type: "pop", image: "@/assets/cat.png" },
-      { rank: 4, title: "Perdonarte, ¿Para Qué?", artist: "Los Angeles Azules", trending: "neutral", type: "pop", image: "@/assets/cat.png" },
-      { rank: 5, title: "SINVERGÜENZA - con Angela Torres", artist: "Emanero, Karina", trending: "up", type: "pop", image: "@/assets/cat.png" }
-    ]
-  },
-  {
-    id: 2,
-    items: [
-      { rank: 6, title: "Cuando Te Vi | CROSSOVER #5", artist: "Big One, Maria Becer", trending: "down", type: "pop", image: "@/assets/cat.png" },
-      { rank: 7, title: "Alegria", artist: "Tiago PZK, Anitta 맺 Emilia", trending: "up", type: "pop", image: "@/assets/cat.png" },
-      { rank: 8, title: "Despójate Vol.2", artist: "Callejero Fino, Hernan y La", trending: "up", type: "pop", image: "@/assets/cat.png" },
-      { rank: 9, title: "No Podrás (En Vivo)", artist: "Eugenia Quevedo", trending: "up", type: "pop", image: "@/assets/cat.png" },
-      { rank: 10, title: "Si Un Día Estás Sola | CROSSOVER #7", artist: "Big One, Emanero 맺 V", trending: "neutral", type: "pop", image: "@/assets/cat0.png" }
-    ]
-  },
-  {
-    id: 3,
-    items: [
-      { rank: 11, title: "Mil Preguntas", artist: "Q'Lokura 맺 Luck Ra", trending: "up", type: "pop", image: "@/assets/cat.png" },
-      { rank: 12, title: "Nueva Era", artist: "DUK! 맺 Myke Towers", trending: "down", type: "pop", image: "@/assets/cat.png" },
-      { rank: 13, title: "Un Finde | CROSSOVER #2", artist: "Big One, FMK, Ke Personajes", trending: "up", type: "pop", image: "@/assets/cat.png" },
-      { rank: 14, title: "Mentiras | CROSSOVER #4", artist: "Big One, Ulises Bueno", trending: "neutral", type: "pop", image: "@/assets/cat.png" },
-      { rank: 15, title: "Que Me Falte Todo", artist: "Luck Ra, Abel Pintos", trending: "down", type: "pop", image: "@/assets/cat.png" }
-    ]
-  },
-  {
-    id: 4,
-    items: [
-      { rank: 16, title: "Buscando Amor | CROSSOVER #6", artist: "Big One, Pablo Lescano", trending: "up", type: "pop", image: "@/assets/cat.png" },
-      { rank: 17, title: "En La Intimidad | CROSSOVER #3", artist: "Big One, Rusherking", trending: "neutral", type: "pop", image: "@/assets/cat.png" },
-      { rank: 18, title: "Lo Que Hay Que Hay", artist: "La Kelly 맺 DJ Tao", trending: "down", type: "pop", image: "@/assets/cat.png" },
-      { rank: 19, title: "Dale Que Ya Fue", artist: "La Kelly", trending: "up", type: "pop", image: "@/assets/cat9.png" },
-      { rank: 20, title: "M.A. | Remix", artist: "BM, Callejero Fino", trending: "neutral", type: "pop", image: "@/assets/cat.png" }
-    ]
+// 영화 데이터를 섹션으로 변환
+const chartSections = computed(() => {
+  const sections = []
+  const itemsPerSection = 5
+
+  for (let i = 0; i < movies.value.length; i += itemsPerSection) {
+    const sectionMovies = movies.value.slice(i, i + itemsPerSection)
+    sections.push({
+      id: Math.floor(i / itemsPerSection) + 1,
+      items: sectionMovies
+    })
   }
-]
 
-
-// 페이지네이션된 섹션 데이터 수정
+  return sections
+})
 
 const paginatedSections = computed(() => {
-  if (showAllSections.value) return [chartSections]
+  if (showAllSections.value) return [chartSections.value]
   
   const pages = []
   const itemsPerPage = sectionsPerPage.value
   
-  for (let i = 0; i < chartSections.length; i += itemsPerPage) {
-    const page = chartSections.slice(i, Math.min(i + itemsPerPage, chartSections.length))
+  for (let i = 0; i < chartSections.value.length; i += itemsPerPage) {
+    const page = chartSections.value.slice(i, Math.min(i + itemsPerPage, chartSections.value.length))
     pages.push(page)
   }
   
   return pages
 })
 
-// 총 페이지 수
 const totalPages = computed(() => paginatedSections.value.length)
 
 const handleResize = () => {
@@ -177,9 +143,24 @@ const handleResize = () => {
   }
 }
 
+const formatDate = (dateString) => {
+  const date = new Date(dateString)
+  return date.getFullYear()
+}
+
+// 영화 데이터 가져오기
+const fetchMovies = async () => {
+  try {
+    const response = await axios.get('http://127.0.0.1:8000/api/v1/top_rated_movies/')
+    movies.value = response.data
+  } catch (error) {
+    console.error('영화 데이터를 가져오는데 실패했습니다:', error)
+  }
+}
 
 onMounted(() => {
   window.addEventListener('resize', handleResize)
+  fetchMovies()
 })
 
 onUnmounted(() => {
@@ -198,19 +179,12 @@ const handlePrev = () => {
   }
 }
 
-const getTrendIcon = (trend) => {
-  switch(trend) {
-    case 'up':
-      return '▲'
-    case 'down':
-      return '▼'
-    default:
-      return '•'
-  }
+const goToMovie = (movieId) => {
+  router.push(`/movies/${movieId}`)
 }
 
-const goToPlaylist = (type) => {
-  router.push(`/playlist/${type}`)
+const handleImageError = (event) => {
+  event.target.src = '/path/to/fallback/image.jpg' // 대체 이미지 경로 설정
 }
 </script>
 

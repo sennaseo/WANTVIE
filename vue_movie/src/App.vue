@@ -1,10 +1,10 @@
 <template>
   <div class="position-relative">
     <header>
-    <RouterLink class="logo" :to="{name: 'MainView'}">MOVIS</RouterLink> 
+    <RouterLink class="logo" :to="{name: 'MainView'}"><img src="@/assets/logo.png" alt="logo"></RouterLink> 
     <nav class="nav-link main-nav">
-      <a href="#" class="nav-link">Cinema Info</a>
-      <a href="#" class="nav-link">Ticket Info</a>
+      <RouterLink class="nav-link" :to="{name: 'TheaterReview'}">Cinema Info</RouterLink> 
+      <RouterLink class="nav-link" :to="{name: 'Ticket'}">Ticket Info</RouterLink> 
     </nav>
       <!-- 로그인 상태에 따라 다른 버튼들 표시 -->
       <div class="auth-buttons" v-if="!store.isLogin">
@@ -82,13 +82,12 @@ header{
 }
 .logo {
   position: absolute;
-  top: -25px;
-  font-weight: bold;
-  font-size: 30px;
   text-decoration: none;
   padding: 20px;
   margin: 20px;
-  color: white
+}
+.logo img{
+  width: 250px;
 }
 
 .main-nav {

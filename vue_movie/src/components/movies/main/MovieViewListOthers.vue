@@ -14,9 +14,9 @@
             <div class="main-content">
               <div class="thumbnail">
                 <img 
-                  v-if="shortMoviesStore.shortMovies[0]?.poster"
-                  :src="shortMoviesStore.shortMovies[0].poster"
-                  :alt="shortMoviesStore.shortMovies[0].title"
+                  v-if="movieStore.shortMovies[0]?.poster"
+                  :src="movieStore.shortMovies[0].poster"
+                  :alt="movieStore.shortMovies[0].title"
                 >
               </div>
               <div class="title-flex">
@@ -32,9 +32,10 @@
             <!-- 서브 리스트 -->
             <div class="sub-playlist">
               <div 
-                v-for="(movie, index) in shortMoviesStore.shortMovies.slice(0, 4)" 
+                v-for="(movie, index) in movieStore.shortMovies.slice(0, 4)" 
                 :key="movie.id"
                 class="sub-item"
+                @click="goToDetail(movie.id)"
               >
                 <div class="sub-thumbnail">
                   <img 
@@ -67,30 +68,31 @@
             <div class="main-content">
               <div class="thumbnail">
                 <img 
-                  v-if="shortMoviesStore.shortMovies[0]?.poster"
-                  :src="shortMoviesStore.shortMovies[0].poster"
-                  :alt="shortMoviesStore.shortMovies[0].title"
+                v-if="movieStore.randomActorData?.movies?.[0]?.poster_url"
+                  :src="movieStore.randomActorData.movies[0].poster_url"
+                  :alt="movieStore.randomActorData?.actor?.name"
                 >
               </div>
               <div class="title-flex">
                 <div class="title-info">
-                  <h3>배우 플레이 리스트</h3>
+                  <h3>{{movieStore.randomActorData?.actor?.name}} 플레이 리스트</h3>
                   <p class="likes">좋아요 5 개</p>  
                 </div>
               </div>
             </div>
-            <p class="description">짧은 휴식시간에 보기 좋은 30분 이내의 짧은 영화 모음</p>
+            <p class="description">{{movieStore.randomActorData?.actor?.name}} 배우의 다양한 출연작을 만나보세요</p>
 
             <!-- 서브 리스트 -->
             <div class="sub-playlist">
               <div 
-                v-for="(movie, index) in shortMoviesStore.shortMovies.slice(0, 4)" 
-                :key="movie.id"
+                v-for="(movie, index) in movieStore.randomActorData.movies.slice(0, 4)" 
+                :key="movie.movie_id"
                 class="sub-item"
+                @click="goToDetail(movie.movie_id)"
               >
                 <div class="sub-thumbnail">
                   <img 
-                    :src="movie.poster || '/default-movie.jpg'" 
+                    :src="movie.poster_url || '/default-movie.jpg'" 
                     :alt="movie.title"
                   >
                 </div>
@@ -120,9 +122,9 @@
             <div class="main-content">
               <div class="thumbnail">
                 <img 
-                  v-if="shortMoviesStore.shortMovies[0]?.poster"
-                  :src="shortMoviesStore.shortMovies[0].poster"
-                  :alt="shortMoviesStore.shortMovies[0].title"
+                  v-if="movieStore.newMovies?.[0]?.poster"
+                  :src="movieStore.newMovies[0].poster"
+                  :alt="movieStore.newMovies[0].title"
                 >
               </div>
               <div class="title-flex">
@@ -137,9 +139,10 @@
             <!-- 서브 리스트 -->
             <div class="sub-playlist">
               <div 
-                v-for="(movie, index) in shortMoviesStore.shortMovies.slice(0, 4)" 
+                v-for="(movie, index) in movieStore.newMovies.slice(0, 4)" 
                 :key="movie.id"
                 class="sub-item"
+                @click="goToDetail(movie.id)"
               >
                 <div class="sub-thumbnail">
                   <img 
@@ -180,8 +183,10 @@
 <script setup>
 import { ref, onMounted } from 'vue'
 import { useMovieStore } from '@/stores/movie';
+import { useRouter } from 'vue-router';
+const router = useRouter()
 const sliderWrapper = ref(null)
-const shortMoviesStore = useMovieStore()
+const movieStore = useMovieStore()
 
 const slideLeft = () => {
   if (sliderWrapper.value) {
@@ -200,8 +205,13 @@ const slideRight = () => {
     })
   }
 }
+
+const goToDetail = (movieId) => {
+  router.push(`/movies/${movieId}`)
+}
+
 onMounted(()=>{
-  shortMoviesStore.fetchShortMovies()
+  movieStore.fetchShortMovies()
 })
 </script>
 

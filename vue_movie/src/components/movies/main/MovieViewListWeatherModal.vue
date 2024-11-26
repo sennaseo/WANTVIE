@@ -297,7 +297,7 @@ watch(() => props.initial, (newValue) => {
   display: flex;
   flex-direction: column;
   gap: 1rem;
-  max-width: 700px;
+  max-width: 800px;
   margin: 8rem auto;
   padding: 0 1rem;
 }
@@ -372,7 +372,7 @@ watch(() => props.initial, (newValue) => {
 
 .progress-bar {
   width: 100%;
-  height: 3px;
+  height: 2px;
   -webkit-appearance: none;
   background: rgba(255, 255, 255, 0.1);
   border-radius: 2px;

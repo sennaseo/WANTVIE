@@ -6,6 +6,8 @@ import { createRouter, createWebHistory } from 'vue-router'
 import MovieDetailView from '@/views/movies/MovieDetailView.vue'
 import { useMovieStore } from '@/stores/movie'
 import { useAccountStore } from '@/stores/account'
+import MovieTicket from '@/views/community/MovieTicket.vue'
+import MovieTheater from '@/views/community/MovieTheater.vue'
 
 // 인증이 필요한 라우트들을 위한 가드
 const requireAuth = (to, from, next) => {
@@ -61,6 +63,18 @@ const router = createRouter({
           next()
         }
       } // 프로필 페이지는 인증 필요
+    },
+    {
+      path: '/ticket',
+      name: 'Ticket',
+      component: MovieTicket,
+      beforeEnter: requireAuth  // 프로필 페이지는 인증 필요
+    },
+    {
+      path: '/theater',
+      name: 'TheaterReview',
+      component: MovieTheater,
+      beforeEnter: requireAuth  // 프로필 페이지는 인증 필요
     },
     {
       path: '/movies/:id',
