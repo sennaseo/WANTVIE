@@ -1710,20 +1710,29 @@ def comment_update_delete(request, comment_id):
         comment.delete()
         return Response({'message': '댓글이 삭제되었습니다.'}, status=status.HTTP_204_NO_CONTENT)
 
-# 리뷰AI요약()
-def generate_review_summary(reviews):
-    """리뷰들을 GPT-4-mini로 요약하는 함수"""
-    if not reviews:
-        return "리뷰가 없습니다."
-    
-    # 리뷰 텍스트들을 하나의 문자열로 결합
-    review_texts = [f"리뷰 {i+1}: {review.content}" for i, review in enumerate(reviews)]
-    combined_reviews = "\n\n".join(review_texts)
-    
+# AI 리뷰 요약 API
+@api_view(['POST'])
+def generate_review_summary_api(request, movie_id):
+    """특정 영화의 리뷰들을 AI로 요약하는 API"""
     try:
+        # 영화 존재 여부 확인
+        movie = Movie.objects.filter(movie_id=movie_id).first()
+        if not movie:
+            return Response({'error': '해당 영화를 찾을 수 없습니다.'}, status=status.HTTP_404_NOT_FOUND)
+        
+        # 해당 영화의 리뷰 조회
+        reviews = Review.objects.filter(movie=movie)
+        
+        if not reviews:
+            return Response({'summary': '리뷰가 없습니다.'})
+        
+        # 리뷰 텍스트 결합
+        review_texts = [f"리뷰 {i+1}: {review.content}" for i, review in enumerate(reviews)]
+        combined_reviews = "\n\n".join(review_texts)
+        
         # GPT-4-mini API 호출
         response = openai.ChatCompletion.create(
-            model="gpt-4-mini",  # GPT-4-mini 모델 사용
+            model="gpt-4-mini",
             messages=[
                 {"role": "system", "content": """
 영화 리뷰를 분석하고 요약하는 AI 평론가입니다. 
@@ -1736,20 +1745,27 @@ def generate_review_summary(reviews):
 """},
                 {"role": "user", "content": f"다음 영화 리뷰들을 간단히 요약해주세요:\n\n{combined_reviews}"}
             ],
-            max_tokens=300,  # 토큰 수를 줄여 더 간단한 요약 생성
-            temperature=0.3,  # 일관성 높은 출력을 위해 낮은 temperature 사용
-            api_key=OPENAI_API_KEY  # API 키 직접 전달
+            max_tokens=300,
+            temperature=0.3,
+            api_key=OPENAI_API_KEY
         )
         
-        # AI 요약 결과 반환
+        # AI 요약 결과
         summary = response.choices[0].message.content.strip()
-        return summary
+        
+        return Response({
+            'movie_title': movie.title,
+            'review_count': len(reviews),
+            'summary': summary
+        })
+        
     except Exception as e:
-        return f"요약 생성 중 오류가 발생했습니다: {str(e)}"
+        return Response({'error': str(e)}, status=status.HTTP_400_BAD_REQUEST)
 
 # 영화 리뷰 전체 조회
 @api_view(['GET'])
 def movie_reviews_with_comments(request, movie_id):
+    """영화 정보와 리뷰/댓글을 조회하는 API"""
     try:
         # 영화 검색
         movie = Movie.objects.filter(movie_id=movie_id).first()
@@ -1780,10 +1796,6 @@ def movie_reviews_with_comments(request, movie_id):
         
         # 리뷰와 댓글 조회
         reviews = Review.objects.filter(movie=movie).prefetch_related('comments').order_by('-created_at')
-        
-        # AI 요약 생성
-        ai_summary = generate_review_summary(reviews)
-        
         serializer = ReviewSerializer(reviews, many=True)
         
         response_data = {
@@ -1793,7 +1805,6 @@ def movie_reviews_with_comments(request, movie_id):
                 'vote_average': movie.vote_average,
                 'overview': movie.overview
             },
-            'ai_summary': ai_summary,
             'reviews': serializer.data
         }
         
@@ -1802,13 +1813,18 @@ def movie_reviews_with_comments(request, movie_id):
     except Exception as e:
         return Response({'error': str(e)}, status=status.HTTP_400_BAD_REQUEST)
 
-
-# 유저가 작성한 리뷰, 댓글, 요약 조회
+# 유저가 작성한 리뷰, 댓글 조회
 @api_view(['GET'])
 @permission_classes([IsAuthenticated])
 def user_reviews_with_comments(request):
-    reviews = Review.objects.filter(user=request.user).prefetch_related('comments').order_by('-created_at')
-    comments = Comment.objects.filter(user=request.user).order_by('-created_at')
+    reviews = Review.objects.filter(user=request.user)\
+        .select_related('movie', 'user')\
+        .prefetch_related('comments')\
+        .order_by('-created_at')
+        
+    comments = Comment.objects.filter(user=request.user)\
+        .select_related('review__movie', 'user')\
+        .order_by('-created_at')
     
     review_serializer = ReviewWithCommentsSerializer(reviews, many=True)
     comments_serializer = CommentSerializer(comments, many=True)
@@ -1816,7 +1832,7 @@ def user_reviews_with_comments(request):
     return Response({
         'reviews': review_serializer.data,
         'comments': comments_serializer.data
-        })
+    })
 
 
 
