@@ -104,6 +104,7 @@ class Review(models.Model):
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
     movie = models.ForeignKey(Movie, on_delete=models.CASCADE)
+    tmdb_id = models.CharField(max_length=20, db_index=True, default='0')  # default 값 추가
     user = models.ForeignKey(
         settings.AUTH_USER_MODEL, on_delete=models.CASCADE
     )
@@ -114,9 +115,10 @@ class Review(models.Model):
     def __str__(self):
         return f"{self.user.username}'s review for {self.movie.title}"
     
-    @property
-    def movie_id(self):
-        return self.movie.movie_id if self.movie else None
+    def save(self, *args, **kwargs):
+        if hasattr(self.movie, 'movie_id'):
+            self.tmdb_id = self.movie.movie_id
+        super().save(*args, **kwargs)
 
 
 class Comment(models.Model):

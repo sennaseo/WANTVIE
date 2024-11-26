@@ -4,7 +4,7 @@ from datetime import datetime, timedelta
 from .models import Movie, Review, Comment, Genre, Actor, Playlist
 from .serializers import ReviewSerializer, ReviewWithCommentsSerializer, CommentSerializer, ReviewSerializer, MovieSerializer, ActorSerializer, MovieSearchSerializer, PlaylistListSerializer, PlaylistDetailSerializer, PlaylistCreateSerializer, UserProfileSerializer
 from django.contrib.auth import get_user_model
-import openai
+from openai import OpenAI
 from django.conf import settings
 from dotenv import load_dotenv
 # from googletrans import Translator
@@ -1671,6 +1671,8 @@ def liked_movies(request):
 @api_view(['POST'])
 @permission_classes([IsAuthenticated])
 def create_review(request, movie_id):
+    """영화 리뷰 작성 API"""
+    # 영화 존재 여부 확인
     movie = get_object_or_404(Movie, movie_id=movie_id)
     
     # 이미 리뷰를 작성했는지 확인(리뷰는 한사람당 하나만 작성가능)
@@ -1679,9 +1681,10 @@ def create_review(request, movie_id):
     
     serializer = ReviewSerializer(data=request.data)
     if serializer.is_valid():
-        serializer.save(
-            movie=movie, 
-            movie_id=movie_id,  # movie_id 저장
+        # tmdb_id로 저장
+        review = serializer.save(
+            movie=movie,
+            tmdb_id=movie_id,  # tmdb_id로 저장
             user=request.user
         )
         return Response(serializer.data, status=status.HTTP_201_CREATED)
@@ -1745,8 +1748,8 @@ def comment_update_delete(request, comment_id):
 def generate_review_summary_api(request, movie_id):
     """특정 영화의 리뷰들을 AI로 요약하는 API"""
     try:
-        # 해당 영화의 리뷰 조회 - movie_id로 조회하도록 수정
-        reviews = Review.objects.filter(movie__movie_id=movie_id)
+        # tmdb_id로 리뷰 조회
+        reviews = Review.objects.filter(tmdb_id=movie_id)
         
         if not reviews.exists():
             return Response({'summary': '리뷰가 없습니다.'})
@@ -1755,7 +1758,7 @@ def generate_review_summary_api(request, movie_id):
         review_texts = [f"리뷰 {i+1}: {review.content}" for i, review in enumerate(reviews)]
         combined_reviews = "\n\n".join(review_texts)
         
-        # OpenAI API 호출 (GPT-4 사용)
+        # OpenAI API 호출
         client = OpenAI(api_key=OPENAI_API_KEY)
         response = client.chat.completions.create(
             model="gpt-4-1106-preview",
