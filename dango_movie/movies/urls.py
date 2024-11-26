@@ -6,9 +6,11 @@ urlpatterns = [
     path("genres/", views.genre_list, name="genre_list"),
 
     # 플레이 리스트
+    path("random_actor_movies/", views.random_actor_movies, name="random_actor_movies"),
+    path("random_genre_movies/", views.random_genre_movies, name="random_genre_movies"),
+    path("recommend/", views.recommend_movies, name="recommend_movies"),
     path("boxoffice/", views.daily_boxoffice, name="daily_boxoffice"),
     path("short/", views.short_movies, name="short_movies"),
-    path("recommend/", views.recommend_movies, name="recommend_movies"),
 
     # 신작, 개봉 예정 영화 리스트
     path("new_movies/", views.new_movies, name="new_movies"),

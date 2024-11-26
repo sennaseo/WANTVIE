@@ -23,6 +23,7 @@ environ.Env.read_env(env_file=os.path.join(BASE_DIR, ".env"))
 TMDB_API_KEY = env("TMDB_API_KEY")  # 실제 API 키로 교체하세요
 KOBIS_API_KEY = env("KOBIS_API_KEY")
 WEATHER_API_KEY = env("WEATHER_API_KEY")
+OPENAI_API_KEY = env("OPENAI_API_KEY")
 
 # Quick-start development settings - unsuitable for production
 # See https://docs.djangoproject.com/en/4.2/howto/deployment/checklist/
