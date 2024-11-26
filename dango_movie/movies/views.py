@@ -385,50 +385,72 @@ def random_genre_movies(request):
 
 # 랜덤 추천 플레이 리스트
 @api_view(["GET"])
-@permission_classes([AllowAny])
 def recommend_movies(request):
     """무작위 플레이리스트 추천"""
-    # 1. 인증 확인
-    if not request.user.is_authenticated:
-        return Response({"error": "로그인이 필요합니다."}, status=401)
-    
     try:
+        # 1. 인증 확인
+        if not request.user.is_authenticated:
+            return Response({
+                'playlist_title': '로그인 필요',
+                'playlist_creator': '시스템',
+                'count': 0,
+                'movies': []
+            })
+        
         # 2. 영화가 있는 플레이리스트 조회
         playlists = Playlist.objects.annotate(
             movie_count=Count('movies')
         ).filter(
             movie_count__gt=0  # 영화가 1개 이상인 플레이리스트만
-        )
+        ).select_related('creator')  # creator 정보를 미리 로드
         
         # 3. 플레이리스트가 없는 경우
         if not playlists.exists():
             return Response({
-                "message": "추천할 플레이리스트가 없습니다.",
+                "playlist_title": "추천 플레이리스트",
+                "playlist_creator": "시스템",
                 "count": 0,
                 "movies": []
             })
         
         # 4. 랜덤으로 하나의 플레이리스트 선택
-        random_playlist = random.choice(playlists)
+        random_playlist = random.choice(list(playlists))
         
         # 5. 선택된 플레이리스트의 영화 정보 구성
-        recommended_movies = [{
-            'id': movie.movie_id,
-            'title': movie.title,
-            'overview': movie.overview,
-            'poster': f"https://image.tmdb.org/t/p/w500{movie.poster_path}" if movie.poster_path else None,
-            'vote_average': round(movie.vote_average, 1)
-        } for movie in random_playlist.movies.all()]
+        recommended_movies = []
+        for movie in random_playlist.movies.all():
+            movie_data = {
+                'id': movie.movie_id,
+                'title': movie.title,
+                'overview': movie.overview or '',
+                'poster': f"https://image.tmdb.org/t/p/w500{movie.poster_path}" if movie.poster_path else None,
+                'vote_average': round(float(movie.vote_average), 1) if movie.vote_average else 0.0
+            }
+            recommended_movies.append(movie_data)
+
+        # 6. creator 정보 안전하게 처리
+        creator_name = "시스템"
+        if random_playlist.creator:
+            try:
+                creator_name = random_playlist.creator.username
+            except AttributeError:
+                pass
 
         return Response({
-            'playlist_title': random_playlist.title,
-            'playlist_creator': random_playlist.creator.username,
+            'playlist_title': random_playlist.title or '추천 플레이리스트',
+            'playlist_creator': creator_name,
             'count': len(recommended_movies),
             'movies': recommended_movies
         })
 
     except Exception as e:
-        return Response({'error': str(e)}, status=500)
+        print(f"Error in recommend_movies: {str(e)}")  # 서버 로그에 에러 출력
+        return Response({
+            'playlist_title': "추천 플레이리스트",
+            'playlist_creator': "시스템",
+            'count': 0,
+            'movies': []
+        })
 
 
 
