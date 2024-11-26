@@ -113,6 +113,10 @@ class Review(models.Model):
 
     def __str__(self):
         return f"{self.user.username}'s review for {self.movie.title}"
+    
+    @property
+    def movie_id(self):
+        return self.movie.movie_id if self.movie else None
 
 
 class Comment(models.Model):

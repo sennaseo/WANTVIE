@@ -9,6 +9,7 @@ from django.conf import settings
 from dotenv import load_dotenv
 # from googletrans import Translator
 from deep_translator import GoogleTranslator
+
 from datetime import datetime
 import random
 from django.db.models import Avg, Count
@@ -1653,7 +1654,11 @@ def create_review(request, movie_id):
     
     serializer = ReviewSerializer(data=request.data)
     if serializer.is_valid():
-        serializer.save(movie=movie, user=request.user)
+        serializer.save(
+            movie=movie, 
+            movie_id=movie_id,  # movie_id 저장
+            user=request.user
+        )
         return Response(serializer.data, status=status.HTTP_201_CREATED)
     return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
 
@@ -1711,56 +1716,52 @@ def comment_update_delete(request, comment_id):
         return Response({'message': '댓글이 삭제되었습니다.'}, status=status.HTTP_204_NO_CONTENT)
 
 # AI 리뷰 요약 API
-@api_view(['POST'])
+@api_view(['GET', 'POST'])
 def generate_review_summary_api(request, movie_id):
     """특정 영화의 리뷰들을 AI로 요약하는 API"""
     try:
-        # 영화 존재 여부 확인
-        movie = Movie.objects.filter(movie_id=movie_id).first()
-        if not movie:
-            return Response({'error': '해당 영화를 찾을 수 없습니다.'}, status=status.HTTP_404_NOT_FOUND)
+        # 해당 영화의 리뷰 조회 - movie_id로 조회하도록 수정
+        reviews = Review.objects.filter(movie__movie_id=movie_id)
         
-        # 해당 영화의 리뷰 조회
-        reviews = Review.objects.filter(movie=movie)
-        
-        if not reviews:
+        if not reviews.exists():
             return Response({'summary': '리뷰가 없습니다.'})
         
         # 리뷰 텍스트 결합
         review_texts = [f"리뷰 {i+1}: {review.content}" for i, review in enumerate(reviews)]
         combined_reviews = "\n\n".join(review_texts)
         
-        # GPT-4-mini API 호출
-        response = openai.ChatCompletion.create(
-            model="gpt-4-mini",
+        # OpenAI API 호출 (GPT-4 사용)
+        client = OpenAI(api_key=OPENAI_API_KEY)
+        response = client.chat.completions.create(
+            model="gpt-4-1106-preview",
             messages=[
                 {"role": "system", "content": """
-영화 리뷰를 분석하고 요약하는 AI 평론가입니다. 
-아래 형식으로 간단히 요약하겠습니다:
+영화 리뷰 요약 전문가입니다. 해당 영화의 리뷰들을 종합적으로 분석하여 아래 형식으로 요약해주세요:
 
-• 전체적인 평가
-• 장점
-• 단점
-• 추천 대상
-"""},
-                {"role": "user", "content": f"다음 영화 리뷰들을 간단히 요약해주세요:\n\n{combined_reviews}"}
+1. 전체적인 평가: 리뷰들의 전반적인 의견을 한 문단으로 요약
+2. 장점 (2-3개): 리뷰어들이 공통적으로 언급한 긍정적인 요소
+3. 단점 (2-3개): 리뷰어들이 지적한 아쉬운 점
+4. 추천 대상: 이 영화가 특히 좋을 것 같은 관객층
+
+객관적이고 명확한 어조로 작성하되, 리뷰어들의 의견을 균형있게 반영해주세요."""},
+                {"role": "user", "content": f"다음 영화 리뷰들을 분석하여 요약해주세요:\n\n{combined_reviews}"}
             ],
-            max_tokens=300,
-            temperature=0.3,
-            api_key=OPENAI_API_KEY
+            max_tokens=600,
+            temperature=0.2
         )
         
-        # AI 요약 결과
         summary = response.choices[0].message.content.strip()
         
         return Response({
-            'movie_title': movie.title,
-            'review_count': len(reviews),
+            'review_count': reviews.count(),
             'summary': summary
         })
         
     except Exception as e:
-        return Response({'error': str(e)}, status=status.HTTP_400_BAD_REQUEST)
+        return Response({
+            'error': f'오류가 발생했습니다: {str(e)}'
+        }, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
+
 
 # 영화 리뷰 전체 조회
 @api_view(['GET'])
