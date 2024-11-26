@@ -5,6 +5,7 @@ import SignUpView from '@/views/accounts/SignUpView.vue'
 import { createRouter, createWebHistory } from 'vue-router'
 import MovieDetailView from '@/views/movies/MovieDetailView.vue'
 import { useMovieStore } from '@/stores/movie'
+import { useAccountStore } from '@/stores/account'
 
 // 인증이 필요한 라우트들을 위한 가드
 const requireAuth = (to, from, next) => {
@@ -70,5 +71,14 @@ router.beforeEach((to, from, next) => {
   }
 })
 
+router.beforeEach(async (to, from, next) => {
+  const accountStore = useAccountStore()
+  
+  if (accountStore.token && !accountStore.currentUser) {
+    await accountStore.fetchCurrentUser()
+  }
+  
+  next()
+})
 
 export default router

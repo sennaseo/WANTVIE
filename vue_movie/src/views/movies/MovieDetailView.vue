@@ -60,14 +60,14 @@
           <h2>줄거리</h2>
           <p>{{ movie.overview }}</p>
         </section>
+        <!-- 리뷰 섹션 -->
         <section class="review-section">
-        <div class="review-header">
-          <h2>리뷰</h2>
-          <button @click="toggleReviewModal" class="review-button">
-            {{ showReviewModal ? '취소' : '리뷰 작성하기' }}
-          </button>
-        </div>
-
+          <div class="review-header">
+            <h2>리뷰</h2>
+            <button @click="toggleReviewModal" class="review-button">
+              {{ showReviewModal ? '취소' : '리뷰 작성하기' }}
+            </button>
+          </div>
         <!-- 리뷰 작성/수정 컴포넌트 -->
         <MovieDetailViewReview
           v-if="showReviewModal"
@@ -76,28 +76,38 @@
           :edit-review="editingReview"
           @submit="handleReviewSubmit"
         />
-        <div>
-          <h3>리뷰 및 댓글</h3>
-        </div>
+
         <!-- 리뷰 목록 -->
         <div class="reply-section">
           <div v-for="review in reviewStore.reviews" :key="review.id" class="reply-item">
             <div class="reply-avatar"></div>
             <div class="reply-content">
-              <p>{{ review.content }}</p>
-              <div class="reply-actions">
+              <div class="review-header">
+                <span class="review-username">{{ review.username }}</span>
+                <span class="review-date">{{ formatDate(review.created_at) }}</span>
+                <span class="review-rating">⭐ {{ review.rank }}</span>
+              </div>
+              <p class="review-text">{{ review.content }}</p>
+              <div class="reply-actions" v-if="canEditReview(review)">
                 <button @click="editReview(review)" class="reply-button">
                   수정
                 </button>
-                <button @click="deleteReview(review.id, route.params.id)" class="reply-button">
+                <button @click="confirmDeleteReview(review.id)" class="reply-button">
                   삭제
                 </button>
               </div>
+              <!-- reviewId를 명시적으로 전달 -->
+              <MovieDetailViewComment 
+                :review-id="review.id" 
+                @comment-added="refreshReviews"
+                v-if="review.id"
+              />
             </div>
-            <button class="like-button">
-              <span>♡</span>
-              <span>{{ review.rating }}</span>
-            </button>
+          </div>
+
+          <!-- 리뷰가 없을 때 메시지 -->
+          <div v-if="!reviewStore.reviews.length" class="no-reviews">
+            첫 리뷰를 작성해보세요.
           </div>
         </div>
       </section>
@@ -147,7 +157,10 @@ import { useRoute } from 'vue-router'
 import { useMovieStore } from '@/stores/movie'
 import MovieDetailViewReview from '@/components/movies/detail/MovieDetailViewReview.vue';
 import { useReviewStore } from '@/stores/review';
+import MovieDetailViewComment from '@/components/movies/detail/MovieDetailViewComment.vue';
+import { useAccountStore } from '@/stores/account';
 
+const accountStore = useAccountStore()
 const route = useRoute()
 const store = useMovieStore()
 const reviewStore = useReviewStore()
@@ -163,25 +176,49 @@ const toggleReviewModal = () => {
   }
 }
 
+// 리뷰 수정/삭제 권한 체크 함수
+const canEditReview = (review) => {
+  const currentUserId = accountStore.currentUser?.pk || accountStore.currentUser?.id
+  return currentUserId === review.user.id
+}
+
 // 리뷰 수정 시작
 const editReview = (review) => {
-  editingReview.value = review
+  editingReview.value = {
+    id: review.id,
+    content: review.content,
+    rank: review.rank,
+    user: review.user
+  }
   showReviewModal.value = true
 }
 
-const deleteReview = (reviewId, movieId) => {
-  if (confirm('정말 삭제하시겠습니까?')) {
-    reviewStore.deleteReview(reviewId, movieId)
+// 리뷰 삭제 확인
+const confirmDeleteReview = async (reviewId) => {
+  if (confirm('정말 이 리뷰를 삭제하시겠습니까?')) {
+    try {
+      await reviewStore.deleteReview(reviewId, route.params.id)
+      console.log('리뷰가 삭제되었습니다.')
+    } catch (error) {
+      console.error('리뷰 삭제 실패:', error)
+      alert('리뷰 삭제에 실패했습니다.')
+    }
   }
 }
 
 // 리뷰 제출 완료 처리
-const handleReviewSubmit = () => {
-  showReviewModal.value = false
-  editingReview.value = null
+const handleReviewSubmit = async () => {
+  try {
+    showReviewModal.value = false
+    editingReview.value = null
+    await reviewStore.getReviews(route.params.id)
+  } catch (error) {
+    console.error('리뷰 제출 후 새로고침 실패:', error)
+  }
 }
 
 const formatDate = (dateString) => {
+  if (!dateString) return ''
   return new Date(dateString).toLocaleDateString('ko-KR', {
     year: 'numeric',
     month: 'long',
@@ -193,12 +230,24 @@ const retryLoading = () => {
   store.fetchMovieDetail(route.params.id)
 }
 
+// 데이터 새로고침
+const refreshReviews = async () => {
+  try {
+    await reviewStore.getReviews(route.params.id)
+  } catch (error) {
+    console.error('리뷰 목록 새로고침 실패:', error)
+  }
+}
+
 onMounted(async () => {
-  // 영화 상세 정보 가져오기
-  store.fetchMovieDetail(route.params.id)
-  // 리뷰 목록 가져오기
-  reviewStore.getReviews(route.params.id)
+  try {
+    await store.fetchMovieDetail(route.params.id)
+    await reviewStore.getReviews(route.params.id)
+  } catch (error) {
+    console.error('데이터 로딩 실패:', error)
+  }
 })
+
 onBeforeUnmount(() => {
   store.resetMovieDetail()
 })
@@ -542,4 +591,113 @@ button {
   outline: none;
 }
 
+.review-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 16px;
+}
+
+.review-username {
+  font-weight: 500;
+  color: #aaa;
+  font-size: 14px;
+}
+
+.review-date {
+  color: #666;
+  font-size: 12px;
+  margin-left: 8px;
+}
+
+.review-text {
+  margin: 8px 0;
+  color: #ccc;
+  line-height: 1.5;
+}
+
+.review-rating {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  color: #ffd700;
+}
+
+.review-rating span:first-child {
+  font-size: 18px;
+}
+
+.review-button {
+  padding: 8px 16px;
+  background: #333;
+  color: white;
+  border: none;
+  border-radius: 4px;
+  cursor: pointer;
+  transition: background-color 0.2s;
+}
+
+.review-button:hover {
+  background: #444;
+}
+
+.reply-actions {
+  margin-top: 8px;
+  display: flex;
+  gap: 8px;
+}
+
+.reply-button {
+  background: none;
+  border: none;
+  color: #666;
+  font-size: 12px;
+  cursor: pointer;
+  padding: 4px 8px;
+}
+
+.reply-button:hover {
+  color: #999;
+}
+
+.no-reviews {
+  text-align: center;
+  padding: 20px;
+  color: #666;
+  background: #1a1a1a;
+  border-radius: 4px;
+  margin-top: 16px;
+}
+
+.review-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 16px;
+}
+
+.review-username {
+  font-weight: 500;
+  color: #aaa;
+  font-size: 14px;
+}
+
+.review-date {
+  color: #666;
+  font-size: 12px;
+  margin-left: 8px;
+}
+
+.review-text {
+  margin: 8px 0;
+  color: #ccc;
+  line-height: 1.5;
+}
+
+.review-rating {
+  color: #ffd700;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
 </style>

@@ -1,27 +1,26 @@
 <template>
   <div class="review-section">
-    <!-- 리뷰 작성 영역 -->
     <div class="review-box">
       <div class="rating-stars">
         <span 
-        v-for="star in 5" 
-        :key="star"
-        @click="rating = star"
-        class="star"
-        :class="{ 'selected': star <= rating }"
+          v-for="star in 5" 
+          :key="star"
+          @click="rating = star"
+          class="star"
+          :class="{ 'selected': star <= rating }"
         >
-        ☆
-      </span>
-    </div>
+          ☆
+        </span>
+      </div>
       <div class="input-box">
         <input 
-        type="text" 
-        v-model="content" 
-        class="review-input"
-        placeholder="리뷰 남기기"
+          type="text" 
+          v-model="content" 
+          class="review-input"
+          placeholder="리뷰 남기기"
         >
         <button class="submit-button" @click="submitReview">
-          {{ props.editReview ? '수정하기' : '리뷰 남기기' }}
+          {{ editReview ? '수정하기' : '리뷰 남기기' }}
         </button>
       </div>
     </div>
@@ -30,7 +29,7 @@
 
 <script setup>
 import { useReviewStore } from '@/stores/review';
-import { ref, watch } from 'vue'
+import { ref, watch, onMounted } from 'vue'
 
 const store = useReviewStore()
 const props = defineProps({
@@ -46,43 +45,64 @@ const props = defineProps({
 })
 
 const emit = defineEmits(['update:modelValue', 'submit'])
-const rating = ref(props.editReview?.rating || 0)
-const content = ref(props.editReview?.content || '')
+const rating = ref(0)
+const content = ref('')
+
+// props.editReview 변경 감지
+watch(() => props.editReview, (newVal) => {
+  if (newVal) {
+    rating.value = newVal.rank
+    content.value = newVal.content
+  }
+}, { immediate: true })
 
 // editReview props가 변경될 때 폼 데이터 업데이트
 watch(() => props.editReview, (newVal) => {
   if (newVal) {
-    rating.value = newVal.rating || 0
+    rating.value = newVal.rank || 0  // rank로 변경
     content.value = newVal.content || ''
   }
-})
+}, { immediate: true })
 
 const resetForm = () => {
   rating.value = 0
   content.value = ''
 }
 
-const submitReview = () => {
+const submitReview = async () => {
   if (!content.value.trim() || !rating.value) {
+    alert('별점과 내용을 모두 입력해주세요.')
     return
   }
 
-  const reviewData = {
-    rating: rating.value,
-    content: content.value.trim()
-  }
+  try {
+    const reviewData = {
+      rank: rating.value,  // rating 대신 rank 사용
+      content: content.value.trim()
+    }
 
-  if (props.editReview) {
-    // 리뷰 수정
-    store.updateReview(props.editReview.id, reviewData, props.movieId)
-  } else {
-    // 새 리뷰 작성
-    store.createReview(props.movieId, reviewData)
-  }
+    if (props.editReview) {
+      await store.updateReview(props.editReview.id, reviewData, props.movieId)
+    } else {
+      await store.createReview(props.movieId, reviewData)
+    }
 
-  emit('submit')
-  resetForm()
+    emit('submit')
+    rating.value = 0
+    content.value = ''
+    emit('update:modelValue', false)
+  } catch (error) {
+    console.error('리뷰 제출 실패:', error)
+    alert('리뷰 작성에 실패했습니다.')
+  }
 }
+
+onMounted(() => {
+  if (props.editReview) {
+    rating.value = props.editReview.rank || 0  // rank로 변경
+    content.value = props.editReview.content || ''
+  }
+})
 </script>
 
 <style scoped>

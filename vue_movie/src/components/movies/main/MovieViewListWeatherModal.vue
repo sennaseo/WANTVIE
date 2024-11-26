@@ -1,6 +1,6 @@
 <template>
-  <div class="modal-wrapper">
-    <div class="modal-content">
+  <div class="modal-wrapper" @click="$emit('close')">
+    <div class="modal-content" @click.stop>
       <!-- Now Playing Section -->
       <div class="modal-card">
         <div class="now-playing-content">
@@ -365,7 +365,6 @@ const goToDetail = () => {
 .overview-content {
   padding: 1.5rem;
   color: white;
-  height: 25vh;
 }
 
 .overview-header {
