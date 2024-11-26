@@ -550,6 +550,7 @@ export const useMovieStore = defineStore('movie', () => {
     resetMovieDetail,
 
     //좋아요 기능
+    resetLikedMovies,
     toggleMovieLike,
     isMovieLiked,
     initializeLikedMovies,

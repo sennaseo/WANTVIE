@@ -60,6 +60,7 @@
           <h2>줄거리</h2>
           <p>{{ movie.overview }}</p>
         </section>
+        <MovieDetailViewAi />
         <!-- 리뷰 섹션 -->
         <section class="review-section">
           <div class="review-header">
@@ -155,10 +156,11 @@
 import { ref, onMounted, onBeforeUnmount, computed } from 'vue'
 import { useRoute } from 'vue-router'
 import { useMovieStore } from '@/stores/movie'
-import MovieDetailViewReview from '@/components/movies/detail/MovieDetailViewReview.vue';
 import { useReviewStore } from '@/stores/review';
-import MovieDetailViewComment from '@/components/movies/detail/MovieDetailViewComment.vue';
 import { useAccountStore } from '@/stores/account';
+import MovieDetailViewAi from '@/components/movies/detail/MovieDetailViewAi.vue';
+import MovieDetailViewReview from '@/components/movies/detail/MovieDetailViewReview.vue';
+import MovieDetailViewComment from '@/components/movies/detail/MovieDetailViewComment.vue';
 
 const accountStore = useAccountStore()
 const route = useRoute()
