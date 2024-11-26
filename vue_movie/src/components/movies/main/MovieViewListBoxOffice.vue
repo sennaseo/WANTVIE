@@ -105,7 +105,12 @@ const handleLikeClick = async (movieId) => {
 }
 
 const isLiked = (movieId) => {
-  return movieStore.isMovieLiked(movieId)
+  try {
+    return movieStore.isMovieLiked(movieId)
+  } catch (error) {
+    console.error('좋아요 상태 확인 중 오류:', error)
+    return false
+  }
 }
 
 // 영화 상세 페이지로 이동
@@ -115,10 +120,12 @@ const goToDetail = (movieId) => {
 
 onMounted(async () => {
   try {
-    await movieStore.fetchBoxOffice()
     if (accountStore.isLogin) {
       await movieStore.initializeLikedMovies()
+    } else {
+      movieStore.resetLikedMovies()
     }
+    await movieStore.fetchBoxOffice()
   } catch (error) {
     console.error('데이터 로드 중 오류:', error)
   }

@@ -36,7 +36,6 @@
                   :title="authStore.isAuthenticated ? '' : '로그인이 필요합니다'"
                 >
                   <span class="like-icon">♥</span>
-                  <span class="like-count">{{ getLikeCount(category.playlistId) }}</span>
                 </button>
               </div>
 
@@ -171,21 +170,7 @@ const toggleLike = async (playlistId) => {
   }
 
   try {
-    const instance = authStore.createAxiosInstance()
-    const response = await instance.post(`${movieStore.API_URL}/api/v1/playlists/${playlistId}/like/`, {}, {
-      headers: {
-        'X-CSRFToken': authStore.getCSRFToken(),
-        'Authorization': `Token ${authStore.token}`
-      }
-    })
-    
-    const { is_liked, like_count } = response.data
-    
-    playlistLikes.value.set(playlistId, {
-      isLiked: is_liked,
-      count: like_count
-    })
-
+    await movieStore.togglePlaylistLike(playlistId)
     showLikeEffect(playlistId)
   } catch (error) {
     console.error('좋아요 처리 중 오류:', error)
@@ -198,24 +183,22 @@ const toggleLike = async (playlistId) => {
 
 // 좋아요 효과 표시 함수
 const showLikeEffect = (playlistId) => {
-  likeEffects.value.set(playlistId, true)
+  likeEffects.value = {
+    ...likeEffects.value,
+    [playlistId]: true
+  }
   setTimeout(() => {
-    likeEffects.value.delete(playlistId)
+    const newEffects = { ...likeEffects.value }
+    delete newEffects[playlistId]
+    likeEffects.value = newEffects
   }, 1000)
 }
 
 // 좋아요 상태 확인 함수들
-const isPlaylistLiked = (playlistId) => {
-  return playlistLikes.value.get(playlistId)?.isLiked || false
-}
-
-const getLikeCount = (playlistId) => {
-  return playlistLikes.value.get(playlistId)?.count || 0
-}
-
-const hasLikeEffect = (playlistId) => {
-  return likeEffects.value.has(playlistId)
-}
+// Store의 메서드 직접 사용
+const isPlaylistLiked = (playlistId) => movieStore.isPlaylistLiked(playlistId)
+const getLikeCount = (playlistId) => movieStore.getPlaylistLikeCount(playlistId)
+const hasLikeEffect = (playlistId) => !!likeEffects.value[playlistId]
 
 // 좋아요 목록 가져오기
 const fetchLikedPlaylists = async () => {
@@ -246,16 +229,16 @@ const openModal = (category) => {
 
 onMounted(async () => {
   try {
-    const isAuthenticated = await authStore.checkAuth()
+    // movieStore 초기화
+    await movieStore.initializeStore()
     
-    await Promise.all([
-      movieStore.fetchAllMovies(),
-      isAuthenticated ? fetchLikedPlaylists() : Promise.resolve()
-    ])
+    // 영화 데이터 가져오기
+    await movieStore.fetchAllMovies()
   } catch (error) {
     console.error('Failed to initialize:', error)
   }
 })
+
 </script>
 
 

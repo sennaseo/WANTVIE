@@ -31,7 +31,6 @@
                 :title="authStore.isAuthenticated ? '' : '로그인이 필요합니다'"
               >
                 <span class="like-icon">♥</span>
-                <span class="like-count">{{ getLikeCount(weatherType.playlistId) }}</span>
               </button>
             </div>
 
@@ -82,7 +81,7 @@
 </template>
 
 <script setup>
-import { onMounted, ref, computed } from 'vue'
+import { onMounted, ref, computed, onUnmounted } from 'vue'
 import { useMovieStore } from '@/stores/movie'
 import MovieViewListWeatherModal from './MovieViewListWeatherModal.vue'
 import { useAuthStore } from '@/stores/auth';
@@ -101,7 +100,6 @@ const likeEffects = ref(new Map()) // 좋아요 효과를 위한 ref 추가
 // 좋아요 상태와 카운트를 관리하는 Map
 const playlistLikes = ref(new Map())
 // API 인스턴스 생성
-const api = authStore.createAxiosInstance()
 
 const weatherTypes = [
   { key: 'clear', name: '맑음', playlistId: 1 },
@@ -182,11 +180,6 @@ const handleImageError = (event) => {
   event.target.src = '/placeholder-image.jpg'
 }
 
-// 데이터 다시 로드
-const retryLoading = async () => {
-  await movieStore.fetchWeatherMovies()
-}
-
 // 플레이 리스트 좋아요
 // 좋아요 관련 메서드들
 // API 인스턴스 생성
@@ -199,24 +192,7 @@ const toggleLike = async (playlistId) => {
   }
 
   try {
-    const instance = authStore.createAxiosInstance()
-    // 인증 토큰을 헤더에 포함
-    const response = await instance.post(`${movieStore.API_URL}/api/v1/playlists/${playlistId}/like/`, {}, {
-      headers: {
-        'X-CSRFToken': authStore.getCSRFToken(),
-        'Authorization': `Token ${authStore.token}`
-      }
-    })
-    
-    console.log('Like response:', response.data)
-    
-    const { is_liked, like_count } = response.data
-    
-    playlistLikes.value.set(playlistId, {
-      isLiked: is_liked,
-      count: like_count
-    })
-
+    await movieStore.togglePlaylistLike(playlistId)
     showLikeEffect(playlistId)
   } catch (error) {
     console.error('좋아요 처리 중 오류:', error)
@@ -228,68 +204,40 @@ const toggleLike = async (playlistId) => {
 }
 
 // 좋아요 목록 가져오기
-const fetchLikedPlaylists = async () => {
-  if (!authStore.isAuthenticated) return
-  
-  try {
-    const instance = authStore.createAxiosInstance()
-    // API 엔드포인트 수정
-    const response = await instance.get(`${movieStore.API_URL}/api/v1/playlists/liked/`)
-    console.log('Liked playlists:', response.data) // 디버깅용
-    
-    response.data.playlists.forEach(playlist => {
-      playlistLikes.value.set(playlist.id, {
-        isLiked: true,
-        count: playlist.like_count || 0
-      })
-    })
-  } catch (error) {
-    console.error('좋아요 목록 로드 오류:', error)
-    if (error.response?.status === 401) {
-      authStore.clearAuth()
-    }
-  }
-}
-
-// 좋아요 효과 표시 함수
 const showLikeEffect = (playlistId) => {
-  likeEffects.value.set(playlistId, true)
+  likeEffects.value = {
+    ...likeEffects.value,
+    [playlistId]: true
+  }
   setTimeout(() => {
-    likeEffects.value.delete(playlistId)
+    const newEffects = { ...likeEffects.value }
+    delete newEffects[playlistId]
+    likeEffects.value = newEffects
   }, 1000)
 }
 
-const isPlaylistLiked = (playlistId) => {
-  return playlistLikes.value.get(playlistId)?.isLiked || false
-}
-
-const getLikeCount = (playlistId) => {
-  return playlistLikes.value.get(playlistId)?.count || 0
-}
+// 좋아요 상태 확인 함수 수정
+const isPlaylistLiked = (playlistId) => movieStore.isPlaylistLiked(playlistId)
+// 좋아요 수 가져오기 함수 수정
+const getLikeCount = (playlistId) => movieStore.getPlaylistLikeCount(playlistId)
 
 const hasLikeEffect = (playlistId) => {
-  return likeEffects.value.has(playlistId)
+  return !!likeEffects.value[playlistId]
 }
 
 // 컴포넌트 마운트 시 데이터 로드
 onMounted(async () => {
   try {
-    // 명시적으로 인증 상태 체크
     const isAuthenticated = await authStore.checkAuth()
-    console.log('Authentication status:', isAuthenticated)
-
-    if (isAuthenticated) {
-      console.log('User is authenticated:', authStore.user)
-    }
-
-    await Promise.all([
-      movieStore.fetchWeatherMovies(),
-      isAuthenticated ? fetchLikedPlaylists() : Promise.resolve()
-    ])
+    await movieStore.fetchWeatherMovies()
+    movieStore.resetPlaylistLikes() // 좋아요 상태 초기화
   } catch (err) {
-    console.error('Failed to initialize auth:', error)
+    console.error('Failed to initialize:', err)
   }
-  authStore.initializeAuth()
+})
+
+onUnmounted(() => {
+  movieStore.resetPlaylistLikes()
 })
 </script>
 

@@ -9,7 +9,16 @@ export const useMovieStore = defineStore('movie', () => {
   const boxOfficeMovies = ref([])
   const isLoading = ref(false)
   const API_URL = 'http://127.0.0.1:8000'
-  
+
+  // Map 객체를 일반 객체로 변환하는 함수
+  const mapToObject = (map) => {
+    const obj = {}
+    for (const [key, value] of map.entries()) {
+      obj[key] = value
+    }
+    return obj
+  }
+
   // 날씨별 데이터 저장
   const weatherMovies = ref({
     clear: null,
@@ -61,6 +70,11 @@ export const useMovieStore = defineStore('movie', () => {
     try {
       const response = await axios.get(`${API_URL}/api/v1/boxoffice/`)
       boxOfficeMovies.value = response.data
+      
+      // 로그인 상태면 좋아요 정보도 가져오기
+      if (accountStore.isLogin) {
+        await initializeLikedMovies()
+      }
     } catch (err) {
       error.value = '박스오피스 데이터를 불러오는데 실패했습니다.'
       console.error('BoxOffice Error:', err)
@@ -285,7 +299,7 @@ export const useMovieStore = defineStore('movie', () => {
   }
 
   // 영화 좋아요
-  const likedMovies = ref(new Set())
+  const likedMovies = ref([])
   // 인증된 요청을 위한 headers 생성 함수
   const getAuthHeaders = () => {
     return {
@@ -295,32 +309,45 @@ export const useMovieStore = defineStore('movie', () => {
     }
   }
 
+   // 영화 좋아요 상태 초기화 함수
+   const resetLikedMovies = () => {
+    likedMovies.value = []
+  }
+
   // 영화 좋아요 토글 함수
   const toggleMovieLike = async (movieId) => {
     try {
-      if (!accountStore.isLogin) {  // 로그인 상태 확인
+      if (!accountStore.isLogin) {
         router.push('/login')
         return false
       }
 
       const response = await axios.post(
         `${API_URL}/api/v1/movies/${movieId}/like/`,
-        {},  // empty body
+        {},
         getAuthHeaders()
       )
+
+      const { is_liked } = response.data
       
-      if (response.data.is_liked) {
-        likedMovies.value.add(movieId)
-      } else {
-        likedMovies.value.delete(movieId)
+      // 배열이 아닌 경우를 대비해 초기화
+      if (!Array.isArray(likedMovies.value)) {
+        likedMovies.value = []
       }
       
-      return response.data.is_liked
+      if (is_liked) {
+        if (!likedMovies.value.includes(movieId)) {
+          likedMovies.value = [...likedMovies.value, movieId]
+        }
+      } else {
+        likedMovies.value = likedMovies.value.filter(id => id !== movieId)
+      }
+      
+      return is_liked
     } catch (err) {
-      console.error('Like toggle error:', err)
-      error.value = '좋아요 처리 중 오류가 발생했습니다.'
+      console.error('Movie like toggle error:', err)
       if (err.response?.status === 401) {
-        accountStore.logOut()  // 토큰이 유효하지 않은 경우 로그아웃
+        accountStore.logOut()
       }
       throw err
     }
@@ -328,45 +355,175 @@ export const useMovieStore = defineStore('movie', () => {
 
   // 좋아요 상태 확인 함수
   const isMovieLiked = (movieId) => {
-    return likedMovies.value.has(movieId)
+    // 배열이 아닌 경우를 대비한 안전한 체크
+    if (!Array.isArray(likedMovies.value)) {
+      likedMovies.value = []
+      return false
+    }
+    return likedMovies.value.includes(Number(movieId))
   }
 
 
+  // 좋아요한 영화 목록 가져오기
   const initializeLikedMovies = async () => {
-    if (!accountStore.isLogin) return  // 로그인 상태가 아니면 초기화하지 않음
-  
+    if (!accountStore.isLogin) {
+      resetLikedMovies()
+      return
+    }
+
     try {
       const response = await axios.get(
         `${API_URL}/api/v1/movies/liked/`,
         getAuthHeaders()
       )
-      
-      // response.data가 { count: number, movies: Array } 구조임
-      const { movies } = response.data
-      
-      // movies 배열에서 영화 ID만 추출하여 Set으로 저장
-      likedMovies.value = new Set(movies.map(movie => movie.id))
-  
+
+      // 명시적으로 새 배열 할당
+      likedMovies.value = response.data.movies.map(movie => movie.id)
     } catch (err) {
       console.error('Failed to initialize liked movies:', err)
-      error.value = '좋아요 목록을 불러오는데 실패했습니다.'
+      if (err.response?.status === 401) {
+        accountStore.logOut()
+      }
+      resetLikedMovies()
+    }
+  }
+  
+  // 로그인 상태 변경 감지
+  watch(() => accountStore.isLogin, (newIsLogin) => {
+    if (newIsLogin) {
+      initializeLikedMovies()
+    } else {
+      resetLikedMovies()
+    }
+  })
+
+  
+
+  // 플레이리스트 좋아요
+  // 플레이리스트 좋아요 상태를 저장할 ref 추가
+  const playlistLikes = ref(new Map())
+
+  // 플레이리스트 좋아요 토글 함수
+  const togglePlaylistLike = async (playlistId) => {
+    try {
+      if (!accountStore.isLogin) {
+        router.push('/login')
+        return false
+      }
+
+      const response = await axios.post(
+        `${API_URL}/api/v1/playlists/${playlistId}/like/`,
+        {},
+        getAuthHeaders()
+      )
+      
+      const { is_liked, like_count } = response.data
+      
+      // 상태 업데이트
+      playlistLikes.value = {
+        ...playlistLikes.value,
+        [playlistId]: {
+          isLiked: is_liked,
+          count: like_count
+        }
+      }
+      
+      // localStorage에도 저장
+      localStorage.setItem('playlistLikes', JSON.stringify(playlistLikes.value))
+      
+      return is_liked
+    } catch (err) {
+      console.error('Playlist like toggle error:', err)
+      if (err.response?.status === 401) {
+        accountStore.logOut()
+      }
+      throw err
+    }
+  }
+
+
+  // 플레이리스트 좋아요 상태 초기화
+  const resetPlaylistLikes = () => {
+    playlistLikes.value = {}
+  }
+
+  // 플레이리스트 좋아요 상태 초기화
+  const fetchLikedPlaylists = async () => {
+    if (!accountStore.isLogin) {
+      playlistLikes.value = {}
+      localStorage.removeItem('playlistLikes')
+      return
+    }
+
+    try {
+      const response = await axios.get(
+        `${API_URL}/api/v1/playlists/liked/`,
+        getAuthHeaders()
+      )
+      
+      const newLikes = {}
+      response.data.playlists.forEach(playlist => {
+        newLikes[playlist.id] = {
+          isLiked: true,
+          count: playlist.like_count || 0
+        }
+      })
+      
+      playlistLikes.value = newLikes
+      localStorage.setItem('playlistLikes', JSON.stringify(newLikes))
+    } catch (err) {
+      console.error('Failed to fetch liked playlists:', err)
       if (err.response?.status === 401) {
         accountStore.logOut()
       }
     }
   }
 
-  // 사용자 로그인 상태 감시
+  // localStorage에서 좋아요 상태 불러오기
+  const loadLikedPlaylistsFromStorage = () => {
+    const stored = localStorage.getItem('playlistLikes')
+    if (stored) {
+      try {
+        playlistLikes.value = JSON.parse(stored)
+      } catch (e) {
+        console.error('Failed to parse stored likes:', e)
+        playlistLikes.value = {}
+      }
+    }
+  }
+
+  // 플레이리스트 좋아요 상태 확인
+  const isPlaylistLiked = (playlistId) => {
+    return !!playlistLikes.value[playlistId]?.isLiked
+  }
+
+  // 플레이리스트 좋아요 수 가져오기
+  const getPlaylistLikeCount = (playlistId) => {
+    return playlistLikes.value[playlistId]?.count || 0
+  }
+
+  // 로그인 상태 변경 감지
   watch(() => accountStore.isLogin, (newIsLogin) => {
     if (newIsLogin) {
-      // 로그인 시 좋아요 목록 초기화
-      initializeLikedMovies()
+      fetchLikedPlaylists()
     } else {
-      // 로그아웃 시 좋아요 목록 클리어
-      likedMovies.value.clear()
+      playlistLikes.value = {}
+      localStorage.removeItem('playlistLikes')
     }
   })
-  
+
+
+  // 초기화 함수
+  const initializeStore = async () => {
+    // localStorage에서 먼저 불러오기
+    loadLikedPlaylistsFromStorage()
+    
+    // 로그인 상태면 서버에서도 가져오기
+    if (accountStore.isLogin) {
+      await fetchLikedPlaylists()
+    }
+  }
+
   return { 
     isLoading, 
     error, 
@@ -391,9 +548,26 @@ export const useMovieStore = defineStore('movie', () => {
     movieDetail,
     fetchMovieDetail,
     resetMovieDetail,
+
     //좋아요 기능
     toggleMovieLike,
     isMovieLiked,
     initializeLikedMovies,
+    likedMovies,
+
+    // 플리 좋아요 기능
+    playlistLikes,
+    togglePlaylistLike,
+    isPlaylistLiked,
+    getPlaylistLikeCount,
+    fetchLikedPlaylists,
+    initializeStore,
+    resetPlaylistLikes,
     API_URL }
-  }, {persist: true})
+  }, {
+    persist: {
+      key: 'movie-store',
+      storage: localStorage,
+      paths: ['playlistLikes']
+    }
+  })
