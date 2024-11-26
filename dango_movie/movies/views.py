@@ -428,6 +428,7 @@ def recommend_movies(request):
 
 
 
+
 # 박스오피스
 @api_view(["GET"])
 @permission_classes([AllowAny])
@@ -628,6 +629,105 @@ def short_movies(request):
             )
         } for movie in movies_page]
     })
+
+# 평점순 플레이 리스트 
+@api_view(['GET'])
+@permission_classes([AllowAny])
+def top_rated_movies(request):
+    """TMDB 평점이 높은 영화 목록을 제공하는 API"""
+    
+    # 1. 평점순 플레이리스트 확인 또는 생성
+    playlist = Playlist.objects.filter(
+        playlist_type='TOP_RATED',
+        title='평점순 영화'
+    ).first()
+    
+    if not playlist:
+        playlist = Playlist.objects.create(
+            title='평점순 영화',
+            description='TMDB 평점이 높은 영화 목록',
+            playlist_type='TOP_RATED',
+            creator=request.user if request.user.is_authenticated else None
+        )
+    
+    # 2. 업데이트 필요 여부 확인
+    needs_update = False
+    if not playlist.movies.exists():
+        needs_update = True
+    else:
+        # 마지막 업데이트가 하루 이상 지났으면 업데이트
+        today = datetime.now()
+        if (today - playlist.updated_at.replace(tzinfo=None)).days >= 1:
+            needs_update = True
+    
+    # 3. 업데이트가 필요한 경우 TMDB에서 새로운 데이터 가져오기
+    if needs_update:
+        try:
+            # 기존 영화들 제거
+            playlist.movies.clear()
+            
+            # TMDB API 호출
+            response = requests.get(
+                "https://api.themoviedb.org/3/movie/top_rated",
+                params={
+                    'api_key': TMDB_API_KEY,
+                    'language': 'ko-KR',
+                    'region': 'KR',
+                    'page': 1,  # 첫 페이지만 가져오기
+                    'vote_count.gte': 1000  # 최소 투표 수 설정
+                }
+            )
+            
+            if response.status_code == 200:
+                movies_data = response.json().get('results', [])
+                
+                # 영화 데이터 저장 및 플레이리스트에 추가
+                for idx, movie_data in enumerate(movies_data):
+                    # 영화 데이터 저장 또는 업데이트
+                    movie, created = Movie.objects.update_or_create(
+                        movie_id=movie_data['id'],
+                        defaults={
+                            'title': movie_data['title'],
+                            'overview': movie_data.get('overview', '줄거리 정보가 없습니다.'),
+                            'poster_path': movie_data.get('poster_path'),
+                            'release_date': datetime.strptime(
+                                movie_data.get('release_date', '1900-01-01'),
+                                "%Y-%m-%d"
+                            ).date(),
+                            'vote_average': movie_data.get('vote_average', 0),
+                            'vote_count': movie_data.get('vote_count', 0),
+                            'playlist_order': idx
+                        }
+                    )
+                    
+                    # 플레이리스트에 영화 추가
+                    playlist.movies.add(movie)
+                
+                # 플레이리스트 업데이트 시간 갱신
+                playlist.save()
+                
+        except Exception as e:
+            return Response(
+                {"error": "영화 데이터를 가져오는 중 오류가 발생했습니다."},
+                status=status.HTTP_500_INTERNAL_SERVER_ERROR
+            )
+    
+    # 4. 영화 목록 반환
+    movies_list = [{
+        'id': movie.movie_id,
+        'title': movie.title,
+        'release_date': movie.release_date,
+        'overview': movie.overview,
+        'poster': (
+            f"https://image.tmdb.org/t/p/w500{movie.poster_path}"
+            if movie.poster_path else None
+        ),
+        'vote_average': round(movie.vote_average, 1) if movie.vote_average else 0,
+        'vote_count': movie.vote_count,
+        'rank': idx + 1  # 순위 추가
+    } for idx, movie in enumerate(playlist.movies.all())]
+    
+    return Response(movies_list)
 
 # 신작 리스트
 @api_view(['GET'])
