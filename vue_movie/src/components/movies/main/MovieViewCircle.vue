@@ -1,22 +1,30 @@
 <template>
+  <div v-if="hasError" class="error-message">
+    {{ errorMessage }}
+  </div>
   <div class="slider-container">
     <TransitionGroup name="carousel">
       <div
-        v-for="(item, index) in slides"
+        v-for="(item, index) in visibleSlides"
         :key="item.id"
         :class="['slide', `slide-${index + 1}`]"
       >
-      <MovieViewCircleItem  v-if="index === 2" class="z-10"/>
-        <div class="circular-slide">
-          <img :src="item.image" :alt="item.title">
+        <MovieViewCircleItem v-if="index === 2" class="z-10"/>
+        <div class="circular-slide" @click="navigateToList(item.type)">
+          <img 
+            :src="item.posterUrl" 
+            :alt="item.title"
+            @error="handleImageError"
+          >
           <div class="wave-overlay"></div>
           <div class="content">
             <button class="play-btn"><span class="play-icon"></span></button>
-            <div class="date">{{ item.date }}</div>
+            <div class="date">{{ item.subtitle }}</div>
             <h2 class="title">{{ item.title }}</h2>
             <p class="description">{{ item.description }}</p>
-            <div class="price">{{ item.price }} kr.</div>
-            <button class="buy-btn">Buy tickets</button>
+            <p class="movie-count" v-if="item.count">
+              {{ item.count }}편의 영화
+            </p>
           </div>
         </div>
       </div>
@@ -32,68 +40,165 @@
 </template>
 
 <script setup>
-import { ref } from 'vue'
-import movieimg3 from '@/assets/image 33.png'
-import movieimg2 from '@/assets/image 32.png'
-import movieimg from '@/assets/image 31.png'
-import warimg2 from '@/assets/image 30.png'
-import warimg from '@/assets/war.jpg'
+import { ref, onMounted, computed } from 'vue'
+import { useRouter } from 'vue-router'
+import { useMovieStore } from '@/stores/movie'
 import MovieViewCircleItem from './MovieViewCircleItem.vue'
 
+const router = useRouter()
+const movieStore = useMovieStore()
+const defaultPosterUrl = '/api/placeholder/500/750'
 
-const slides = ref([
+// 현재 활성 슬라이드 인덱스를 추적하는 ref
+const currentIndex = ref(0)
+
+// 기본 슬라이드 데이터
+const slides = computed(() => [
   {
     id: 1,
-    image: movieimg3,
-    date: '20.10.2018',
-    title: '신작리스트',
-    description: 'Epic journey into dark mind of trip',
-    price: '1 950'
+    type: 'recommend',
+    title: '맞춤 추천 플레이리스트',
+    subtitle: movieStore.isAuthenticated
+      ? `${movieStore.randomPlaylistData.playlist_creator || '시스템'}의 추천`
+      : '로그인이 필요한 서비스입니다',
+    description: movieStore.isAuthenticated
+      ? movieStore.randomPlaylistData.playlist_title || '추천 플레이리스트'
+      : '로그인 후 맞춤 추천을 확인하세요',
+    count: movieStore.randomPlaylistData.movies?.length || 0,
+    posterUrl: movieStore.randomPlaylistData.movies?.[0]?.poster_url || defaultPosterUrl
   },
   {
     id: 2,
-    image: movieimg2,
-    date: '22.10.2018',
-    title: '배우 영화',
-    description: 'Untenentiously Franz Ferdinand-styled pop',
-    price: '1 850'
+    type: 'weather',
+    title: '날씨별 추천',
+    subtitle: `현재 날씨: ${movieStore.weatherData.condition || '로딩중'}`,
+    description: movieStore.weatherData.message || '오늘 날씨에 어울리는 영화',
+    count: movieStore.weatherData.movies?.length || 0,
+    posterUrl: movieStore.weatherData.movies?.[0]?.poster_url || defaultPosterUrl
   },
   {
     id: 3,
-    image: movieimg,
-    date: '24.10.2018',
-    title: 'recommend movie',
-    description: 'Another amazing performance',
-    price: '1 750'
+    type: 'new',
+    title: '신작 영화',
+    subtitle: '최신 개봉작',
+    description: '새롭게 개봉한 영화와 개봉 예정작',
+    count: movieStore.newMovies?.length || 0,
+    posterUrl: movieStore.newMovies?.[0]?.poster || defaultPosterUrl
   },
   {
     id: 4,
-    image: warimg2,
-    date: '26.10.2018',
-    title: '오늘 날씨',
-    description: 'Amazing performance',
-    price: '1 650'
+    type: 'actor',
+    title: '배우 특집',
+    subtitle: movieStore.randomActorData?.actor?.name || '배우 특집',
+    description: '배우의 다양한 출연작을 만나보세요',
+    count: movieStore.randomActorData?.total_movies || 0,
+    posterUrl: movieStore.randomActorData?.movies?.[0]?.poster_url || defaultPosterUrl
   },
   {
     id: 5,
-    image: warimg,
-    date: '26.10.2018',
-    title: '장르 추천',
-    description: 'Amazing performance',
-    price: '1 650'
-  },
-])
+    type: 'genre',
+    title: '장르별 추천',
+    subtitle: movieStore.randomGenreData?.genre?.name ? 
+      `${movieStore.randomGenreData.genre.name} 장르` : '장르 특선',
+    description: '선택된 장르의 인기 영화들',
+    count: movieStore.randomGenreData?.total_movies || 0,
+    posterUrl: movieStore.randomGenreData?.movies?.[0]?.poster_url || defaultPosterUrl
+  }
+].map(slide => ({
+  ...slide,
+  posterUrl: slide.posterUrl || defaultPosterUrl
+})))
 
+// 현재 보이는 슬라이드 계산
+const visibleSlides = computed(() => {
+  const totalSlides = slides.value.length
+  const result = []
+  
+  for (let i = 0; i < 5; i++) {
+    const index = (currentIndex.value + i) % totalSlides
+    result.push(slides.value[index])
+  }
+  
+  return result
+})
+
+// 에러 상태
+const hasError = computed(() => movieStore.error !== null)
+const errorMessage = computed(() => movieStore.error || '데이터를 불러오는데 실패했습니다.')
+
+// 슬라이드 제어 함수
 const nextSlide = () => {
-  slides.value.push(slides.value.shift())
+  currentIndex.value = (currentIndex.value + 1) % slides.value.length
 }
 
 const prevSlide = () => {
-  slides.value.unshift(slides.value.pop())
+  currentIndex.value = (currentIndex.value - 1 + slides.value.length) % slides.value.length
 }
+
+// 이미지 에러 처리
+const handleImageError = (event) => {
+  event.target.src = defaultPosterUrl
+}
+
+// 네비게이션 함수
+const navigateToList = (type) => {
+  if (type === 'recommend' && !movieStore.isAuthenticated) {
+    router.push({
+      name: 'login',
+      query: { redirect: '/recommendations' }
+    })
+    return
+  }
+  
+  switch (type) {
+    case 'recommend':
+      router.push('/recommendations')
+      break
+    case 'weather':
+      router.push('/weather-recommendations')
+      break
+    case 'new':
+      router.push('/new-releases')
+      break
+    case 'actor':
+      router.push('/actor-spotlight')
+      break
+    case 'genre':
+      router.push('/genre-recommendations')
+      break
+  }
+}
+
+// 데이터 로딩
+onMounted(async () => {
+  const loadData = async (fetchFn, errorMsg) => {
+    try {
+      await fetchFn()
+    } catch (error) {
+      console.error(errorMsg, error)
+    }
+  }
+
+  const requests = [
+    loadData(movieStore.fetchTodayWeatherMovies, '날씨 영화 로딩 실패'),
+    loadData(movieStore.fetchNewMovies, '신작 영화 로딩 실패'),
+    loadData(movieStore.fetchRandomActorMovies, '배우 영화 로딩 실패'),
+    loadData(movieStore.fetchRandomGenreMovies, '장르 영화 로딩 실패')
+  ]
+
+  if (movieStore.isAuthenticated) {
+    requests.push(loadData(
+      movieStore.fetchRandomRecommendations, 
+      '추천 영화 로딩 실패'
+    ))
+  }
+
+  await Promise.allSettled(requests)
+})
 </script>
 
 <style scoped>
+/* 기존 스타일 유지 */
 .slider-container {
   position: relative;
   width: 100%;
@@ -400,5 +505,59 @@ const prevSlide = () => {
   font-size: smaller;
   font-weight: 100;
   color: #c0c0c0;
+}
+/* 이미지 관련 스타일 수정 */
+.circular-slide img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover; /* cover로 변경하여 포스터가 원을 꽉 채우도록 */
+  transition: all 1.2s cubic-bezier(0.4, 0, 0.2, 1);
+  transform-origin: center center;
+}
+
+/* 콘텐츠 오버레이 스타일 강화 */
+.circular-slide::after {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  background: rgba(0, 0, 0, 0.5); /* 어두운 오버레이 추가 */
+  border-radius: 50%;
+  pointer-events: none;
+}
+
+.movie-count {
+  margin-top: 8px;
+  font-size: 14px;
+  color: #ffd700;
+  text-shadow: 1px 1px 2px rgba(0, 0, 0, 0.5);
+}
+
+.content {
+  z-index: 1; /* 오버레이 위에 표시 */
+}
+
+.title, .description, .date {
+  text-shadow: 2px 2px 4px rgba(0, 0, 0, 0.5);
+}
+
+/* 에러 메세지를 위한 스타일 */
+.error-message {
+  position: fixed;
+  top: 20px;
+  right: 20px;
+  background-color: rgba(220, 38, 38, 0.9);
+  color: white;
+  padding: 12px 20px;
+  border-radius: 8px;
+  z-index: 1000;
+  animation: fadeIn 0.3s ease-in-out;
+}
+
+@keyframes fadeIn {
+  from { opacity: 0; transform: translateY(-20px); }
+  to { opacity: 1; transform: translateY(0); }
 }
 </style>

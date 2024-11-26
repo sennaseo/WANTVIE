@@ -84,8 +84,11 @@
             <div class="reply-avatar"></div>
             <div class="reply-content">
               <div class="review-header">
-                <span class="review-username">{{ review.username }}</span>
-                <span class="review-date">{{ formatDate(review.created_at) }}</span>
+                <div class="review-user-date">
+
+                  <span class="review-username">{{ review.username }}</span>
+                  <span class="review-date">{{ formatDate(review.created_at) }}</span>
+                </div>
                 <span class="review-rating">⭐ {{ review.rank }}</span>
               </div>
               <p class="review-text">{{ review.content }}</p>
