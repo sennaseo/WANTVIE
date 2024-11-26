@@ -11,6 +11,7 @@ urlpatterns = [
     path("recommend/", views.recommend_movies, name="recommend_movies"),
     path("boxoffice/", views.daily_boxoffice, name="daily_boxoffice"),
     path("short/", views.short_movies, name="short_movies"),
+    path("top_rated_movies/", views.top_rated_movies, name="top_rated_movies"),
 
     # 신작, 개봉 예정 영화 리스트
     path("new_movies/", views.new_movies, name="new_movies"),
