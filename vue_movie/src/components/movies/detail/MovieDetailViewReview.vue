@@ -9,7 +9,7 @@
           class="star"
           :class="{ 'selected': star <= rating }"
         >
-          ☆
+          {{ star <= rating ? '★' : '☆' }}
         </span>
       </div>
       <div class="input-box">
@@ -17,10 +17,15 @@
           type="text" 
           v-model="content" 
           class="review-input"
-          placeholder="리뷰 남기기"
+          placeholder="영화 어떠셨나요?"
+          @keyup.enter="submitReview"
         >
-        <button class="submit-button" @click="submitReview">
-          {{ editReview ? '수정하기' : '리뷰 남기기' }}
+        <button 
+          class="submit-button" 
+          @click="submitReview"
+          :disabled="!isValidInput"
+        >
+          {{ editReview ? '수정' : '작성' }}
         </button>
       </div>
     </div>
@@ -29,11 +34,10 @@
 
 <script setup>
 import { useReviewStore } from '@/stores/review';
-import { ref, watch, onMounted } from 'vue'
+import { ref, computed, watch } from 'vue'
 
 const store = useReviewStore()
 const props = defineProps({
-  modelValue: Boolean,
   movieId: {
     type: [String, Number],
     required: true
@@ -44,40 +48,33 @@ const props = defineProps({
   }
 })
 
-const emit = defineEmits(['update:modelValue', 'submit'])
-const rating = ref(0)
-const content = ref('')
+const emit = defineEmits(['submit'])
 
-// props.editReview 변경 감지
+const rating = ref(props.editReview?.rank || 0)
+const content = ref(props.editReview?.content || '')
+
+// 입력값 유효성 검사
+const isValidInput = computed(() => {
+  return content.value.trim() && rating.value > 0
+})
+
+// editReview props 변경 감지
 watch(() => props.editReview, (newVal) => {
   if (newVal) {
-    rating.value = newVal.rank
-    content.value = newVal.content
-  }
-}, { immediate: true })
-
-// editReview props가 변경될 때 폼 데이터 업데이트
-watch(() => props.editReview, (newVal) => {
-  if (newVal) {
-    rating.value = newVal.rank || 0  // rank로 변경
+    rating.value = newVal.rank || 0
     content.value = newVal.content || ''
   }
-}, { immediate: true })
-
-const resetForm = () => {
-  rating.value = 0
-  content.value = ''
-}
+})
 
 const submitReview = async () => {
-  if (!content.value.trim() || !rating.value) {
+  if (!isValidInput.value) {
     alert('별점과 내용을 모두 입력해주세요.')
     return
   }
 
   try {
     const reviewData = {
-      rank: rating.value,  // rating 대신 rank 사용
+      rank: rating.value,
       content: content.value.trim()
     }
 
@@ -90,19 +87,11 @@ const submitReview = async () => {
     emit('submit')
     rating.value = 0
     content.value = ''
-    emit('update:modelValue', false)
   } catch (error) {
     console.error('리뷰 제출 실패:', error)
     alert('리뷰 작성에 실패했습니다.')
   }
 }
-
-onMounted(() => {
-  if (props.editReview) {
-    rating.value = props.editReview.rank || 0  // rank로 변경
-    content.value = props.editReview.content || ''
-  }
-})
 </script>
 
 <style scoped>
@@ -113,21 +102,25 @@ onMounted(() => {
 
 .review-box {
   background: #1a1a1a;
-  border-radius: 4px;
+  border-radius: 8px;
   padding: 16px;
 }
 
 .rating-stars {
   margin-bottom: 12px;
+  display: flex;
+  gap: 4px;
 }
 
 .star {
   color: #666;
-  font-size: 18px;
+  font-size: 24px;
   cursor: pointer;
-  margin-right: 2px;
+  transition: color 0.2s ease;
+  user-select: none;
 }
 
+.star:hover,
 .star.selected {
   color: #ffd700;
 }
@@ -137,7 +130,7 @@ onMounted(() => {
   border-radius: 4px;
   padding: 8px 12px;
   display: flex;
-  justify-content: space-between;
+  gap: 8px;
   align-items: center;
 }
 
@@ -145,10 +138,9 @@ onMounted(() => {
   flex: 1;
   background: transparent;
   border: none;
-  color: #999;
-  font-size: 13px;
-  padding: 4px 0;
-  margin-right: 8px;
+  color: #fff;
+  font-size: 14px;
+  padding: 8px 0;
 }
 
 .review-input:focus {
@@ -160,19 +152,31 @@ onMounted(() => {
 }
 
 .submit-button {
-  background: none;
+  background: #333;
   border: none;
-  color: #666;
-  font-size: 12px;
+  color: #fff;
+  font-size: 14px;
+  padding: 6px 12px;
+  border-radius: 4px;
   cursor: pointer;
-  white-space: nowrap;
+  transition: all 0.2s ease;
+}
+
+.submit-button:hover:not(:disabled) {
+  background: #444;
+}
+
+.submit-button:disabled {
+  background: #2a2a2a;
+  color: #666;
+  cursor: not-allowed;
 }
 
 /* Handle input autofill */
 .review-input:-webkit-autofill,
 .review-input:-webkit-autofill:hover,
 .review-input:-webkit-autofill:focus {
-  -webkit-text-fill-color: #999;
+  -webkit-text-fill-color: #fff;
   -webkit-box-shadow: 0 0 0px 1000px #262626 inset;
   transition: background-color 5000s ease-in-out 0s;
 }

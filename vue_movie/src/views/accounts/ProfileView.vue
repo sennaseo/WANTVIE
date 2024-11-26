@@ -63,51 +63,22 @@
         </div>
  
         <!-- 댓글 섹션 -->
-        <div class="reviews-section">
-          <h2>00님이 쓴 리뷰</h2>
-          <div class="reviews-list">
-            <div v-for="review in reviews" 
-                 :key="review.id" 
-                 class="review-item"
-            >
-              <div class="review-content">
-                <div class="review-thumbnail"></div>
-                <p class="review-text">{{ review.text }}</p>
-                <div class="review-footer">
-                  <span class="review-date">{{ review.date }}</span>
-                  <button class="view-btn">댓글 보기</button>
-                </div>
-              </div>
-            </div>
-          </div>
-        </div>
+        <h2 class="reviews-title">내가 쓴 리뷰</h2>
+        <ProfileViewReview />
       </div>
-      <div v-else-if="activeTab === 'liked'">
-          <h2>좋아요 한 플레이 리스트</h2>
-          <div class="playlists-container">
-            <div class="playlist-list">
-              <div v-for="playlist in likedPlaylists" 
-                  :key="playlist.id" 
-                  class="playlist-item"
-              >
-                <div class="playlist-thumbnail"></div>
-                <div class="playlist-info">
-                  <h3>{{ playlist.title }}</h3>
-                  <p class="playlist-count">좋아요 {{ playlist.likes }}개</p>
-                </div>
-                <div class="playlist-date">{{ playlist.date }}</div>
-                <button class="more-btn">⋮</button>
-              </div>
-            </div>
-          </div>
-        </div>
-      </div>
+      <ProfileViewLiked 
+      v-else-if="activeTab === 'liked'" 
+      />
+
+    </div>
     </div>
   </div>
  </template>
  
  <script setup>
- import { ref } from 'vue'
+ import ProfileViewLiked from '@/components/accounts/ProfileViewLiked.vue';
+import ProfileViewReview from '@/components/accounts/ProfileViewReview.vue';
+import { ref } from 'vue'
  
  const activeTab = ref('profile')
  
@@ -138,30 +109,19 @@
   }
  ])
  
- const reviews = ref([
-  {
-    id: 1,
-    text: '인생 영화 였습니다. 재밌어서 또 보고 싶네요.',
-    date: '2024.10.11 작성'
-  },
-  {
-    id: 2,
-    text: '인생 영화 였습니다. 재밌어서 또 보고 싶네요.',
-    date: '2024.10.11 작성'
-  }
- ])
- 
  const openCreatePlaylist = () => {
   // 플레이리스트 생성 모달 열기 로직
   console.log('Open create playlist modal')
  }
+
+
  </script>
  
  <style scoped>
  .profile-container{
   background-color: #0f0f0f;  /* 더 어두운 블랙 */
   color: white;
-  padding: 40px;
+  padding: 0;
   min-height: 100vh;
  }
 
@@ -225,9 +185,13 @@
 
 .profile-header {
   display: flex;
-  align-items: flex-start;
-  margin-bottom: 60px;
-  background-color: #1a1a1a;
+  align-items: center;
+  padding-bottom: 60px;
+  background-color: #181818;
+}
+
+.profile-info{
+  margin: 30px 30px 30px 200px;
 }
 
 .username {
@@ -264,10 +228,13 @@
 
 .side-nav {
   width: 180px;
+  height: 100vh;
   display: flex;
   flex-direction: column;
   gap: 20px;
   background-color: #1a1a1a;
+  align-items: center;
+  font-weight: bold;
 }
 
 .nav-btn {
@@ -354,8 +321,18 @@ h2 {
 }
 
 /* 리뷰 섹션 */
+.reviews-title {
+  font-size: 24px;
+  font-weight: bold;
+  margin-bottom: 0;
+  color: #fff;
+  position: sticky;
+  top: 0;
+  padding: 0;
+  z-index: 1;
+}
 .reviews-section {
-  margin-top: 40px;
+  margin-top: 10px;
   border-top: 1px solid #222;
   padding-top: 40px;
 }

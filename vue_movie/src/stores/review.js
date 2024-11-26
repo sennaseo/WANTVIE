@@ -7,6 +7,7 @@ import { useAccountStore } from './account'
 export const useReviewStore = defineStore('review', () => {
   const reviews = ref([])
   const comments = ref([])
+  const userReviews = ref([])
   const API_URL = 'http://127.0.0.1:8000'
   const accountStore = useAccountStore()
 
@@ -63,6 +64,29 @@ export const useReviewStore = defineStore('review', () => {
       reviews.value = []
     }
   }
+
+  // 프로필에서 유저 리뷰 가져오기
+  // 사용자의 리뷰 목록 조회
+  const getUserReviews = async () => {
+    try {
+      const response = await axios({
+        method: 'GET',
+        url: `${API_URL}/api/v1/user/reviews_comments/`,
+        headers: getHeaders()
+      })
+      
+      if (response.data?.reviews && Array.isArray(response.data.reviews)) {
+        userReviews.value = response.data.reviews
+        console.log('User reviews loaded:', userReviews.value)
+      }
+      return response.data.reviews
+    } catch (err) {
+      console.error('User reviews fetch error:', err.response || err)
+      userReviews.value = []
+      throw err
+    }
+  }
+
 
   const refreshComments = async () => {
     try {
@@ -237,5 +261,7 @@ export const useReviewStore = defineStore('review', () => {
     updateComment,
     deleteComment,
     resetState,
+    userReviews,
+    getUserReviews,
   }
 }, {persist: true})

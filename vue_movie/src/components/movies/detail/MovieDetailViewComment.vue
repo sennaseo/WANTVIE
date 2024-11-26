@@ -1,82 +1,91 @@
 <template>
   <div class="comment-section">
-    <!-- 댓글 입력 폼 -->
-    <div v-if="accountStore.isLogin" class="comment-form">
-      <input 
-        type="text" 
-        v-model="newComment"
-        placeholder="댓글을 입력하세요"
-        class="comment-input"
-        @keyup.enter="submitComment"
-      >
-      <button 
-        @click="submitComment"
-        class="comment-submit-btn"
-        :disabled="!newComment.trim()"
-      >
-        댓글 작성
-      </button>
-    </div>
+    <!-- 댓글 토글 버튼 -->
+    <button class="comment-toggle" @click="isExpanded = !isExpanded">
+      댓글 {{ sortedComments.length }}개
+      <span class="toggle-icon" :class="{ 'rotated': isExpanded }">▼</span>
+    </button>
 
-    <!-- 댓글 목록 -->
-    <div class="comments-list" v-if="sortedComments.length > 0">
-      <div 
-        v-for="comment in sortedComments" 
-        :key="comment.id"
-        class="comment-item"
-      >
-        <div class="comment-content">
-          <div class="comment-user-info">
-            <span class="username">{{ comment.username }}</span>
-            <p v-if="!isEditing(comment.id)" class="comment-text">{{ comment.content }}</p>
-            <div v-else class="comment-edit-form">
-              <input 
-                type="text"
-                v-model="editingContent"
-                class="comment-input"
-                @keyup.enter="handleUpdateComment(comment.id)"
-              >
-              <div class="edit-actions">
-                <button 
-                  @click="handleUpdateComment(comment.id)"
-                  class="action-btn confirm-btn"
+    <!-- 댓글 컨테이너 -->
+    <div v-show="isExpanded" class="comment-container">
+      <!-- 댓글 입력 폼 -->
+      <div v-if="accountStore.isLogin" class="comment-form">
+        <input 
+          type="text" 
+          v-model="newComment"
+          placeholder="댓글을 입력하세요"
+          class="comment-input"
+          @keyup.enter="submitComment"
+        >
+        <button 
+          @click="submitComment"
+          class="comment-submit-btn"
+          :disabled="!newComment.trim()"
+        >
+          댓글 작성
+        </button>
+      </div>
+
+      <!-- 댓글 목록 -->
+      <div class="comments-list" v-if="sortedComments.length > 0">
+        <div 
+          v-for="comment in sortedComments" 
+          :key="comment.id"
+          class="comment-item"
+        >
+          <div class="comment-content">
+            <div class="comment-user-info">
+              <span class="username">{{ comment.username }}</span>
+              <p v-if="!isEditing(comment.id)" class="comment-text">{{ comment.content }}</p>
+              <div v-else class="comment-edit-form">
+                <input 
+                  type="text"
+                  v-model="editingContent"
+                  class="comment-input"
+                  @keyup.enter="handleUpdateComment(comment.id)"
                 >
-                  확인
-                </button>
-                <button 
-                  @click="cancelEditing"
-                  class="action-btn cancel-btn"
-                >
-                  취소
-                </button>
+                <div class="edit-actions">
+                  <button 
+                    @click="handleUpdateComment(comment.id)"
+                    class="action-btn confirm-btn"
+                  >
+                    확인
+                  </button>
+                  <button 
+                    @click="cancelEditing"
+                    class="action-btn cancel-btn"
+                  >
+                    취소
+                  </button>
+                </div>
               </div>
+              <span class="comment-date">{{ formatDate(comment.created_at) }}</span>
             </div>
-            <span class="comment-date">{{ formatDate(comment.created_at) }}</span>
-          </div>
-          <!-- 수정/삭제 버튼 -->
-          <div v-if="accountStore.currentUser?.pk === comment.user" class="comment-actions">
-            <button 
-              v-if="!isEditing(comment.id)"
-              @click="startEditing(comment)"
-              class="action-btn"
-            >
-              수정
-            </button>
-            <button 
-              v-if="!isEditing(comment.id)"
-              @click="handleDeleteComment(comment.id)"
-              class="action-btn"
-            >
-              삭제
-            </button>
+            <!-- 수정/삭제 버튼 -->
+            <div v-if="accountStore.currentUser?.pk === comment.user" class="comment-actions">
+              <button 
+                v-if="!isEditing(comment.id)"
+                @click="startEditing(comment)"
+                class="action-btn"
+              >
+                수정
+              </button>
+              <button 
+                v-if="!isEditing(comment.id)"
+                @click="handleDeleteComment(comment.id)"
+                class="action-btn"
+              >
+                삭제
+              </button>
+            </div>
           </div>
         </div>
       </div>
-    </div>
 
-    <!-- 댓글이 없는 경우 -->
-    <div v-else class="no-comments">
-      첫 댓글을 작성해보세요.
+      <!-- 댓글이 없는 경우 -->
+      <div v-else class="no-comments">
+        첫 댓글을 작성해보세요.
+      </div>
     </div>
   </div>
 </template>
@@ -100,6 +109,7 @@ const accountStore = useAccountStore()
 const newComment = ref('')
 const editingCommentId = ref(null)
 const editingContent = ref('')
+const isExpanded = ref(false)
 
 // 댓글 목록
 const comments = computed(() => {
@@ -298,5 +308,40 @@ const handleDeleteComment = async (commentId) => {
   color: #666;
   padding: 16px;
   font-size: 14px;
+}
+
+/* 토글 버튼 스타일 */
+.comment-toggle {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  background: none;
+  border: none;
+  color: #666;
+  font-size: 13px;
+  cursor: pointer;
+  padding: 4px 8px;
+  transition: color 0.2s;
+}
+
+.comment-toggle:hover {
+  color: #999;
+}
+
+.toggle-icon {
+  display: inline-block;
+  transition: transform 0.3s ease;
+  font-size: 10px;
+}
+
+.toggle-icon.rotated {
+  transform: rotate(180deg);
+}
+
+/* 댓글 컨테이너 */
+.comment-container {
+  margin-top: 12px;
+  padding-top: 12px;
+  border-top: 1px solid #333;
 }
 </style>
