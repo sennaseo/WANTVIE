@@ -15,6 +15,7 @@
     <div class="profile-layout">
       <!-- 사이드 네비게이션 -->
       <div class="side-nav">
+        <div class="slider" :style="sliderStyle"></div>
         <button 
           :class="['nav-btn', { active: activeTab === 'profile' }]"
           @click="activeTab = 'profile'"
@@ -78,9 +79,14 @@
  <script setup>
  import ProfileViewLiked from '@/components/accounts/ProfileViewLiked.vue';
 import ProfileViewReview from '@/components/accounts/ProfileViewReview.vue';
-import { ref } from 'vue'
+import { ref, computed } from 'vue'
  
  const activeTab = ref('profile')
+
+ // 슬라이더 위치 계산
+const sliderStyle = computed(() => ({
+  transform: `translateY(${activeTab.value === 'profile' ? '0' : '48px'})`
+}));
  
  const myPlaylists = ref([
   {
@@ -235,9 +241,45 @@ import { ref } from 'vue'
   background-color: #1a1a1a;
   align-items: center;
   font-weight: bold;
+  padding: 0;
+  position: relative; /* 슬라이더를 위한 position 설정 */
+}
+
+.slider {
+  position: absolute;
+  top: 0; /* 패딩만큼 조정 */
+  left: 0;
+  width: 100%;
+  height: 50px; /* 버튼 높이와 동일하게 */
+  background-color: #0f0f0f;
+  transition: transform 0.3s ease;
+  z-index: 0;
+}
+
+/* 슬라이더 배경 */
+.side-nav::before {
+  content: '';
+  position: absolute;
+  width: 100%;
+  height: 40px; /* 버튼 높이에 맞춤 */
+  transition: transform 0.3s ease;
+  z-index: 0;
+  /* active 상태에 따라 위치 이동 */
+  transform: translateY(var(--slider-position, 0));
+}
+
+/* profile이 active일 때 */
+.nav-btn[data-tab="profile"].active ~ .side-nav::before {
+  --slider-position: 0;
+}
+
+/* liked가 active일 때 */
+.nav-btn[data-tab="liked"].active ~ .side-nav::before {
+  --slider-position: 40px; /* 버튼 높이만큼 이동 */
 }
 
 .nav-btn {
+  width: 100%;
   background: none;
   border: none;
   font-size: 15px;
@@ -245,10 +287,18 @@ import { ref } from 'vue'
   padding: 8px 0;
   text-align: left;
   cursor: pointer;
+  position: relative; /* z-index를 위한 position 설정 */
+  z-index: 1; /* 슬라이더 위에 표시되도록 */
+  transition: color 0.3s ease;
 }
 
 .nav-btn.active {
   color: white;
+}
+
+/* 호버 효과 */
+.nav-btn:hover:not(.active) {
+  color: #fff;
 }
 
 .main-content {
