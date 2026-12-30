@@ -31,6 +31,7 @@ OPENAI_MODEL = env("OPENAI_MODEL", default="gpt-6-luna")
 INSTALLED_APPS = [
     "movies",
     "accounts",
+    "community",
     "rest_framework",
     "rest_framework.authtoken",
     "dj_rest_auth",
