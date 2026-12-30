@@ -1,7 +1,7 @@
 <template>
   <section class="boxoffice-container">
     <div class="slider-container">
-      <h2 class="title">박스오피스 인기 영화</h2>
+      <h2 class="title">{{ status.data?.boxoffice ? '상영 중 인기 영화' : '박스오피스 인기 영화' }}</h2>
       <ListState :list="list" @retry="catalog.load(URL)" />
       <template v-if="list.movies.length">
         <button class="slide-button prev" aria-label="이전" @click="slide(-1)">
@@ -50,6 +50,7 @@ const URL = 'boxoffice/'
 
 const catalog = useCatalogStore()
 const list = catalog.load(URL)
+const status = catalog.load('status/')
 const { slider, slide } = useSlider()
 const { isLiked, toggleLike, pendingId } = useLike('movies')
 </script>

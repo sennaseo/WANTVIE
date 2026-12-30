@@ -54,9 +54,9 @@ class UserContentTests(ApiTestCase):
         self.assertEqual(first, {"is_liked": True, "like_count": 1})
         self.assertEqual(self.client.get("/api/v1/movies/liked/").data["movies"][0]["id"], 1)
         self.assertFalse(self.client.post("/api/v1/movies/1/like/").data["is_liked"])
-        self.client.get("/api/v1/actors/")
-        self.client.post("/api/v1/actors/1/like/")
-        self.assertEqual(self.client.get("/api/v1/actors/liked/").status_code, 200)
+        actor = self.client.get("/api/v1/actors/").data["actors"][0]
+        self.client.post(f"/api/v1/actors/{actor['id']}/like/")
+        self.assertEqual(self.client.get("/api/v1/actors/liked/").data["actors"][0]["id"], actor["id"])
 
     def test_playlist_uses_movie_number_and_keeps_order(self):
         for i in (30, 20):

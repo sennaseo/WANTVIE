@@ -24,7 +24,12 @@ def discover(**params):
 
 
 def top_rated():
-    return _get("movie/top_rated", region="KR").get("results", [])
+    # 투표가 적은 영화가 1위가 되지 않도록 최소 투표 수를 둔다.
+    return discover(**{"sort_by": "vote_average.desc", "vote_count.gte": 1000})
+
+
+def now_playing():
+    return _get("movie/now_playing", region="KR").get("results", [])
 
 
 def search(query):
@@ -41,7 +46,14 @@ def movie(movie_id):
 
 
 def popular_people(page=1):
-    return _get("person/popular", page=page)
+    data = _get("person/popular", page=page)
+    return {
+        **data,
+        "results": [
+            person for person in data.get("results", [])
+            if person.get("known_for_department") == "Acting" and person.get("profile_path")
+        ],
+    }
 
 
 def person_movies(person_id):

@@ -101,7 +101,7 @@ def title_variations(title):
 def _boxoffice():
     provider = clients.catalog()
     if clients.demo_flags()["boxoffice"]:
-        return [(m, {"rank": i}) for i, m in enumerate(provider.top_rated()[:10], 1)]
+        return [(m, {"rank": i}) for i, m in enumerate(provider.now_playing()[:10], 1)]
     movies = []
     for entry in kobis.daily_boxoffice():
         found = next(filter(None, map(provider.search, title_variations(entry["movieNm"]))), None)
@@ -240,20 +240,29 @@ def detail(movie_id):
 
 
 def popular_actors(page=1):
+    def fetch():
+        return _save_actors(page)
+
+    data = _load_value(f"actors:{page}", HOURS_6, fetch)
+    actors = Actor.objects.in_bulk(data["ids"], field_name="actor_id")
+    return {**data, "actors": [actors[i] for i in data["ids"] if i in actors]}
+
+
+def _save_actors(page):
     data = clients.catalog().popular_people(page)
-    Actor.objects.bulk_create(
-        [
-            Actor(actor_id=p["id"], name=p["name"], profile_path=p.get("profile_path"))
-            for p in data["results"]
-        ],
-        update_conflicts=True,
-        unique_fields=["actor_id"],
-        update_fields=["name", "profile_path"],
-    )
-    ids = [p["id"] for p in data["results"]]
-    actors = Actor.objects.in_bulk(ids, field_name="actor_id")
+    people = {p["id"]: p for p in data["results"]}
+    with write_lock:
+        Actor.objects.bulk_create(
+            [
+                Actor(actor_id=p["id"], name=p["name"], profile_path=p.get("profile_path"))
+                for p in people.values()
+            ],
+            update_conflicts=True,
+            unique_fields=["actor_id"],
+            update_fields=["name", "profile_path"],
+        )
     return {
-        "actors": [actors[i] for i in ids],
+        "ids": list(people),
         "page": data.get("page", 1),
         "total_pages": data.get("total_pages", 1),
     }

@@ -78,7 +78,7 @@ def daily_weather_movies(request):
 @api_view(["GET"])
 def random_actor_movies(request):
     """무작위 배우의 출연작."""
-    actors = list(Actor.objects.all()) or catalog.popular_actors()["actors"]
+    actors = catalog.popular_actors()["actors"]
     if not actors:
         raise NotFound("배우 정보가 없습니다.")
     actor = random.choice(actors)
@@ -146,7 +146,9 @@ def movie_search(request):
 def actors(request):
     """인기 배우."""
     page = request.GET.get("page", "1")
-    result = catalog.popular_actors(int(page) if page.isdigit() and int(page) else 1)
+    # TMDB는 500쪽까지만 준다.
+    result = catalog.popular_actors(min(max(int(page), 1), 500) if page.isdecimal() else 1)
+    del result["ids"]
     result["actors"] = ActorSerializer(result["actors"], many=True, context={"request": request}).data
     return Response(result)
 

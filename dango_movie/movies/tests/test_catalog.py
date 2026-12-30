@@ -117,6 +117,15 @@ class ListTests(ApiTestCase):
         self.http.return_value = response({}, status=404)
         self.assertEqual(self.client.get("/api/v1/movies/1/").status_code, 404)
 
+    def test_popular_actors_skips_other_jobs(self):
+        actor = {"id": 7, "name": "배우", "known_for_department": "Acting", "profile_path": "/p.jpg"}
+        director = {**actor, "id": 8, "known_for_department": "Directing"}
+        self.reply(director, actor)
+        data = self.client.get("/api/v1/actors/").data
+        self.assertEqual([a["id"] for a in data["actors"]], [7])
+        self.client.get("/api/v1/actors/")
+        self.assertEqual(self.http.call_count, 1)
+
     def test_today_weather(self):
         self.http.side_effect = [
             response({"weather": [{"main": "Fog"}], "main": {"temp": 3.14}}),

@@ -16,7 +16,8 @@ def _movies():
 
 def _person_id(name):
     names = sorted({c["name"] for m in _movies() for c in m["credits"]["cast"]})
-    return names.index(name) + 1
+    # 실제 TMDB 배우 번호와 겹치지 않는 범위를 쓴다.
+    return 900_000_001 + names.index(name)
 
 
 # 영화가 4편 이상 있는 장르만 고른다.
@@ -44,6 +45,10 @@ def discover(**params):
 def top_rated():
     movies = [m for m in _movies() if m["runtime"] > 30]
     return sorted(movies, key=lambda m: m["vote_average"], reverse=True)[:20]
+
+
+def now_playing():
+    return discover()
 
 
 def search(query):
