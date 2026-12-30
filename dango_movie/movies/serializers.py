@@ -65,6 +65,7 @@ class CommentSerializer(serializers.ModelSerializer):
         model = Comment
         fields = ["id", "review", "user", "username", "content", "created_at", "updated_at"]
         read_only_fields = ["review", "user"]
+        extra_kwargs = {"content": {"max_length": 1000}}
 
 
 class ReviewSerializer(serializers.ModelSerializer):
@@ -80,6 +81,7 @@ class ReviewSerializer(serializers.ModelSerializer):
             "comments", "created_at", "updated_at",
         ]
         read_only_fields = ["user"]
+        extra_kwargs = {"content": {"max_length": 2000}}
 
 
 class PlaylistSerializer(serializers.ModelSerializer):

@@ -3,6 +3,7 @@ from datetime import timedelta
 from django.contrib.auth import get_user_model
 from django.utils import timezone
 
+from movies.models import Playlist
 from mypjt.test_base import ApiTestCase
 
 User = get_user_model()
@@ -23,6 +24,8 @@ class AccountTests(ApiTestCase):
     def test_guests_are_separate_and_expire(self):
         first, second = self.client.post("/api/v1/guest/"), self.client.post("/api/v1/guest/")
         self.assertNotEqual(first.data["key"], second.data["key"])
+        guest = User.objects.filter(is_guest=True).first()
+        Playlist.objects.create(title="임시", playlist_type="CUSTOM", creator=guest)
         User.objects.filter(is_guest=True).update(date_joined=timezone.now() - timedelta(days=2))
         # 이름이 guest_로 시작해도 직접 가입한 계정은 지우지 않는다.
         member = self.user("guest_member")
@@ -30,6 +33,7 @@ class AccountTests(ApiTestCase):
         self.client.post("/api/v1/guest/")
         self.assertEqual(User.objects.filter(is_guest=True).count(), 1)
         self.assertTrue(User.objects.filter(pk=member.pk).exists())
+        self.assertFalse(Playlist.objects.exists())
 
     def test_follow(self):
         kim, lee = self.login(self.user("kim")), self.user("lee")

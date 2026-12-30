@@ -1,6 +1,6 @@
 from django.conf import settings
 
-from .http import get_json
+from .http import NotFound, UpstreamError, get_json
 
 BASE_URL = "https://api.themoviedb.org/3"
 
@@ -13,10 +13,15 @@ GENRES = {
 
 
 def _get(path, **params):
-    return get_json(
-        f"{BASE_URL}/{path}",
-        {"api_key": settings.TMDB_API_KEY, "language": "ko-KR", **params},
-    )
+    try:
+        return get_json(
+            f"{BASE_URL}/{path}",
+            {"api_key": settings.TMDB_API_KEY, "language": "ko-KR", **params},
+        )
+    except UpstreamError as error:
+        if error.status == 404:
+            raise NotFound(path) from None
+        raise
 
 
 def discover(**params):

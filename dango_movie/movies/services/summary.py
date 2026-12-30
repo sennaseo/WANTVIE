@@ -1,4 +1,5 @@
 import hashlib
+import threading
 
 from movies import clients
 from movies.clients import summary as client
@@ -7,6 +8,10 @@ from movies.services.movies import write_lock
 
 MAX_REVIEWS = 50
 MAX_LENGTH = 500
+
+# 같은 영화의 요약을 동시에 누르면 AI를 한 번만 부른다.
+# ponytail: 프로세스 하나 기준의 잠금. write_lock과 같은 한계다.
+_movie_locks = {}
 
 
 def _reviews(movie_id):
@@ -19,6 +24,8 @@ def _fingerprint(reviews, is_demo):
 
 
 def _result(saved, reviews, is_demo):
+    if not reviews:
+        saved = None  # 지운 리뷰의 내용이 요약에 남지 않게 한다.
     return {
         "summary": saved.content if saved else None,
         "review_count": saved.review_count if saved else len(reviews),
@@ -35,6 +42,13 @@ def get(movie_id):
 
 def generate(movie_id):
     """리뷰가 바뀐 경우에만 AI를 부른다."""
+    if not _reviews(movie_id):
+        return get(movie_id)
+    with _movie_locks.setdefault(movie_id, threading.Lock()):
+        return _generate(movie_id)
+
+
+def _generate(movie_id):
     is_demo = clients.demo_flags()["summary"]
     reviews = _reviews(movie_id)
     saved = ReviewSummary.objects.filter(movie__movie_id=movie_id).first()

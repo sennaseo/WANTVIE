@@ -76,7 +76,9 @@ class GuestThrottle(AnonRateThrottle):
 def guest_login(request):
     """가입 없이 둘러보는 임시 계정. 방문자마다 따로 만들고 하루 뒤 지운다."""
     with transaction.atomic():
-        User.objects.filter(is_guest=True, date_joined__lt=timezone.now() - timedelta(days=1)).delete()
+        expired = User.objects.filter(is_guest=True, date_joined__lt=timezone.now() - timedelta(days=1))
+        Playlist.objects.filter(creator__in=expired).delete()
+        expired.delete()
         user = User(username=f"guest_{get_random_string(8).lower()}", is_guest=True)
         user.set_unusable_password()
         user.save()

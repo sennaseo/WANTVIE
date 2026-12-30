@@ -9,9 +9,11 @@ TIMEOUT = 5
 class UpstreamError(Exception):
     """외부 API가 응답하지 않거나 잘못된 값을 준 경우."""
 
+    status = None
+
 
 class NotFound(UpstreamError):
-    pass
+    """찾는 영화나 배우가 없는 경우."""
 
 
 def request_json(method, url, *, timeout=TIMEOUT, **kwargs):
@@ -23,11 +25,11 @@ def request_json(method, url, *, timeout=TIMEOUT, **kwargs):
         logger.warning("%s 연결 실패: %s", service, type(error).__name__)
         raise UpstreamError(f"{service} 연결 실패") from None
 
-    if response.status_code == 404:
-        raise NotFound(f"{service} 결과 없음")
     if not response.ok:
         logger.warning("%s 응답 오류: %s", service, response.status_code)
-        raise UpstreamError(f"{service} 응답 오류")
+        error = UpstreamError(f"{service} 응답 오류")
+        error.status = response.status_code
+        raise error
     try:
         return response.json()
     except ValueError:

@@ -4,6 +4,7 @@ from django.test import override_settings
 
 from movies.clients import UpstreamError
 from movies.models import Movie, Playlist, Review
+from movies.serializers import ReviewSerializer
 from mypjt.test_base import ApiTestCase
 
 SUMMARY_URL = "/api/v1/movies/1/generate_review_summary_api/"
@@ -91,6 +92,25 @@ class UserContentTests(ApiTestCase):
             self.assertEqual(ai.call_count, 1)
             self.client.post(SUMMARY_URL)
             self.assertEqual(ai.call_count, 2)
+
+    def test_deleted_review_leaves_summary(self):
+        review = self.review(self.kim)
+        self.login(self.kim)
+        self.assertTrue(self.client.post(SUMMARY_URL).data["summary"])
+        review.delete()
+        self.assertIsNone(self.client.get(SUMMARY_URL).data["summary"])
+
+    def test_ai_404_is_502(self):
+        self.review(self.kim)
+        self.login(self.kim)
+        self.http.side_effect = None
+        self.http.return_value = mock.Mock(status_code=404, ok=False)
+        with override_settings(OPENAI_API_KEY="o"), self.assertLogs("movies", "WARNING"):
+            self.assertEqual(self.client.post(SUMMARY_URL).status_code, 502)
+
+    def test_review_length_limit(self):
+        self.assertFalse(ReviewSerializer(data={"content": "a" * 2001, "rank": 3}).is_valid())
+        self.assertTrue(ReviewSerializer(data={"content": "a" * 2000, "rank": 3}).is_valid())
 
     def test_summary_without_reviews_does_not_call_ai(self):
         self.login(self.kim)

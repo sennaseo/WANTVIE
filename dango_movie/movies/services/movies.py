@@ -1,7 +1,7 @@
 import threading
 from datetime import date
 
-from movies.clients import catalog
+from movies.clients import UpstreamError, catalog
 from movies.models import Movie
 
 IMAGE_URL = "https://image.tmdb.org/t/p"
@@ -100,8 +100,10 @@ def movie_detail(movie_id):
 
 
 def search_movies(query):
-    """제목을 DB에서 먼저 찾고, 없으면 외부에서 찾아 저장한다."""
+    """외부에서 찾아 저장한다. 외부 API가 실패하면 저장된 영화에서 찾는다."""
     if not query:
         return list(Movie.objects.order_by("-release_date")[:10])
-    found = list(Movie.objects.filter(title__icontains=query).order_by("-vote_average")[:20])
-    return found or save_movies(catalog().search(query))[:20]
+    try:
+        return save_movies(catalog().search(query))[:20]
+    except UpstreamError:
+        return list(Movie.objects.filter(title__icontains=query).order_by("-vote_average")[:20])

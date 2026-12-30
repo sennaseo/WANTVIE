@@ -2,7 +2,7 @@
 import logging
 from collections.abc import Callable
 from dataclasses import dataclass
-from datetime import timedelta
+from datetime import date, timedelta
 from functools import partial
 
 from django.db import transaction
@@ -98,15 +98,33 @@ def title_variations(title):
     return list(dict.fromkeys(filter(None, result)))
 
 
+def _find_boxoffice_movie(entry):
+    title = entry["movieNm"]
+    for query in title_variations(title):
+        found = clients.catalog().search(query)
+        if ":" in title and ":" not in query:
+            # 부제를 뺀 검색은 시리즈의 다른 편이 나올 수 있어 개봉일을 비교한다.
+            found = [m for m in found if _is_near(m.get("release_date"), entry.get("openDt"))]
+        if found:
+            return found[0]
+    return None
+
+
+def _is_near(first, second):
+    try:
+        return abs(date.fromisoformat(first) - date.fromisoformat(second)) < timedelta(days=365)
+    except (TypeError, ValueError):
+        return False
+
+
 def _boxoffice():
-    provider = clients.catalog()
     if clients.demo_flags()["boxoffice"]:
-        return [(m, {"rank": i}) for i, m in enumerate(provider.now_playing()[:10], 1)]
+        return [(m, {"rank": i}) for i, m in enumerate(clients.catalog().now_playing()[:10], 1)]
     movies = []
     for entry in kobis.daily_boxoffice():
-        found = next(filter(None, map(provider.search, title_variations(entry["movieNm"]))), None)
+        found = _find_boxoffice_movie(entry)
         if found:
-            movies.append(({**found[0], "title": entry["movieNm"]}, {"rank": int(entry["rank"])}))
+            movies.append((found, {"rank": int(entry["rank"]), "title": entry["movieNm"]}))
     return movies
 
 
@@ -156,14 +174,25 @@ LISTS = {
 }
 
 
+def snapshot_key(key):
+    """예시 목록과 실제 목록을 따로 저장해, 키를 넣으면 바로 실제 목록으로 바뀐다."""
+    # 관계없는 키를 바꿨을 때 목록과 좋아요가 새로 시작하지 않도록 쓰는 기능만 본다.
+    uses = {"boxoffice": ["catalog", "boxoffice"], "weather_now": ["weather"]}.get(key, ["catalog"])
+    flags = clients.demo_flags()
+    return f"{','.join(name for name in uses if flags[name])}|{key}"
+
+
+def current_playlists():
+    """지금 화면에 나오는 자동 목록."""
+    return Playlist.objects.filter(listsnapshot__key__in=[snapshot_key(key) for key in LISTS])
+
+
 def _load(key, ttl, build):
     """저장된 값이 유효하면 그대로, 아니면 build()로 새로 만든다.
 
     외부 API가 실패하면 마지막 값을 쓰고, 그것도 없으면 UpstreamError를 낸다.
     """
-    # 예시 목록과 실제 목록을 따로 저장해, 키를 넣으면 바로 실제 목록으로 바뀐다.
-    demo = ",".join(name for name, on in clients.demo_flags().items() if on)
-    key = f"{demo}|{key}"
+    key = snapshot_key(key)
     snapshot = ListSnapshot.objects.filter(key=key).first()
     if snapshot and snapshot.expires_at > timezone.now():
         return snapshot

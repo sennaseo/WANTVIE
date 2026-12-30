@@ -107,6 +107,31 @@ class ListTests(ApiTestCase):
         self.assertEqual((movies[0]["rank"], movies[0]["id"], movies[0]["title"]), (1, 9, "베테랑 2"))
         self.assertEqual(self.http.call_args_list[1].kwargs["params"]["query"], "베테랑 2")
 
+    def test_boxoffice_skips_other_movie_of_series(self):
+        dune = movie(5, title="듄", release_date="2021-10-20")
+        entry = {"rank": "1", "movieNm": "듄: 새 외전", "openDt": "2026-12-20"}
+        self.http.side_effect = [
+            response({"boxOfficeResult": {"dailyBoxOfficeList": [entry]}}),
+            response({"results": []}),
+            response({"results": [dune, movie(6, title="Dune Tale")]}),
+        ]
+        self.assertEqual(self.client.get("/api/v1/boxoffice/").data["movies"][0]["id"], 6)
+        self.assertEqual(Movie.objects.get(movie_id=6).title, "Dune Tale")
+
+    def test_changing_unrelated_key_keeps_playlist(self):
+        self.reply(movie(1))
+        before = self.client.get("/api/v1/new_movies/").data["playlist_id"]
+        with override_settings(WEATHER_API_KEY="", OPENAI_API_KEY=""):
+            self.assertEqual(self.client.get("/api/v1/new_movies/").data["playlist_id"], before)
+
+    def test_search_asks_upstream_first(self):
+        Movie.objects.create(movie_id=1, title="스타", release_date="2020-01-01")
+        self.login(self.user("a"))
+        self.reply(movie(2), movie(3))
+        self.assertEqual([m["id"] for m in self.client.get("/api/v1/movies/search/?query=스").data], [2, 3])
+        self.fail()
+        self.assertEqual([m["id"] for m in self.client.get("/api/v1/movies/search/?query=스").data], [1])
+
     def test_title_variations(self):
         self.assertEqual(catalog.title_variations("듄: 파트 2")[0], "듄: 파트 2")
         self.assertIn("베테랑 Ⅱ", catalog.title_variations("베테랑 2"))

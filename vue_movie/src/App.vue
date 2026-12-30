@@ -19,15 +19,27 @@
     </div>
   </header>
   <RouterView />
+  <footer>
+    <p>
+      리뷰와 게시글 일부는 예시입니다.
+      <template v-if="status.data?.demo">영화, 날씨 정보에도 예시가 섞여 있습니다.</template>
+    </p>
+    <p>
+      This product uses the TMDB API but is not endorsed or certified by
+      <a href="https://www.themoviedb.org" target="_blank" rel="noopener">TMDB</a>.
+    </p>
+  </footer>
 </template>
 
 <script setup>
 import { useRouter } from 'vue-router'
 
 import { useAccountStore } from '@/stores/account'
+import { useCatalogStore } from '@/stores/catalog'
 
 const account = useAccountStore()
 const router = useRouter()
+const status = useCatalogStore().load('status/')
 
 // 토큰이 만료됐다면 client.js가 로그아웃 상태로 바꾼다.
 account.fetchUser().catch(() => {})
@@ -110,6 +122,18 @@ header{
 .logout-btn:hover {
   background-color: #c73535; /* 로그아웃 버튼은 다른 색상으로 구분 */
   border-color: #c73535;
+}
+
+footer {
+  padding: 48px 20px;
+  background-color: #141414;
+  color: #8a8a8a;
+  font-size: 12px;
+  text-align: center;
+}
+
+footer a {
+  text-decoration: underline;
 }
 
 header {

@@ -1,5 +1,6 @@
 import random
 
+from django.db.models import Q
 from django.shortcuts import get_object_or_404
 from drf_spectacular.utils import OpenApiParameter, extend_schema
 from rest_framework.decorators import api_view, permission_classes
@@ -109,7 +110,11 @@ def random_genre_movies(request):
 def recommend_movies(request):
     """무작위 플레이리스트 추천. 내가 만든 것은 제외한다."""
     playlist = (
-        Playlist.objects.filter(is_active=True, movies__isnull=False)
+        Playlist.objects.filter(
+            Q(creator__isnull=False) | Q(pk__in=catalog.current_playlists()),
+            is_active=True,
+            movies__isnull=False,
+        )
         .exclude(creator=request.user)
         .select_related("creator")
         .order_by("?")
