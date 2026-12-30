@@ -1,69 +1,65 @@
 <template>
-  <div class="signup-container">
+  <main class="signup-container">
     <div class="signup-box">
       <h1 class="title">Create Account</h1>
-      <form @submit.prevent="signUp" class="signup-form">
-        <div class="form-group">
-          <label for="username">Username</label>
-          <div class="input-wrapper">
-            <input 
-              type="text" 
-              id="username" 
-              v-model.trim="username"
-              placeholder="Enter your username"
-              class="form-input">
-          </div>
+      <form class="signup-form" @submit.prevent="submit">
+        <div v-for="field in FIELDS" :key="field.name" class="form-group">
+          <label :for="field.name">{{ field.label }}</label>
+          <input
+            :id="field.name"
+            v-model.trim="form[field.name]"
+            :type="field.type"
+            :placeholder="field.placeholder"
+            :autocomplete="field.autocomplete"
+            :aria-invalid="!!errors[field.name]"
+            required
+            class="form-input"
+          >
+          <p v-for="message in errors[field.name]" :key="message" class="error" role="alert">{{ message }}</p>
         </div>
-        
-        <div class="form-group">
-          <label for="password1">Password</label>
-          <div class="input-wrapper">
-            <input 
-              type="password" 
-              id="password1" 
-              v-model.trim="password1"
-              placeholder="Enter your password"
-              class="form-input">
-          </div>
-        </div>
+        <p v-if="error" class="error" role="alert">{{ error }}</p>
 
-        <div class="form-group">
-          <label for="password2">Password Confirmation</label>
-          <div class="input-wrapper">
-            <input 
-              type="password" 
-              id="password2" 
-              v-model.trim="password2"
-              placeholder="Confirm your password"
-              class="form-input">
-          </div>
-        </div>
-        
-        <button type="submit" class="signup-button">
-          Sign Up
-        </button>
+        <button class="signup-button" :disabled="isLoading">Sign Up</button>
       </form>
     </div>
-  </div>
+  </main>
 </template>
 
 <script setup>
-import { useAccountStore } from '@/stores/account';
-import { ref } from 'vue';
+import { reactive, ref } from 'vue'
+
+import { errorMessage } from '@/api/client'
+import { useLogin } from '@/composables/useLogin'
+import { useAccountStore } from '@/stores/account'
+
+const FIELDS = [
+  { name: 'username', label: 'Username', type: 'text', placeholder: 'Enter your username', autocomplete: 'username' },
+  { name: 'password1', label: 'Password', type: 'password', placeholder: 'Enter your password', autocomplete: 'new-password' },
+  { name: 'password2', label: 'Password Confirmation', type: 'password', placeholder: 'Confirm your password', autocomplete: 'new-password' },
+]
 
 const store = useAccountStore()
+const { goBack } = useLogin()
+const form = reactive({ username: '', password1: '', password2: '' })
+const isLoading = ref(false)
+const errors = ref({})
+const error = ref('')
 
-const username = ref(null)
-const password1 = ref(null)
-const password2 = ref(null)
-
-const signUp = function(){
-  const payload = {
-    username: username.value,
-    password1: password1.value,
-    password2: password2.value
+async function submit() {
+  isLoading.value = true
+  errors.value = {}
+  error.value = ''
+  try {
+    await store.signUp(form)
+    await goBack()
+  } catch (failure) {
+    const { status, data } = failure.response ?? {}
+    const isFieldError = status === 400 && FIELDS.some(({ name }) => data[name])
+    if (isFieldError) errors.value = data
+    else error.value = errorMessage(failure, '가입하지 못했습니다.')
+  } finally {
+    isLoading.value = false
   }
-  store.signUp(payload)
 }
 </script>
 
@@ -114,11 +110,6 @@ const signUp = function(){
   font-size: 0.875rem;
   font-weight: 500;
   padding-left: 0.25rem;
-}
-
-.input-wrapper {
-  width: 100%;
-  position: relative;
 }
 
 .form-input {
@@ -189,5 +180,20 @@ const signUp = function(){
   .signup-button {
     height: 44px;
   }
+}
+
+.error {
+  margin: 0;
+  color: #ff7b7b;
+  font-size: 0.875rem;
+}
+
+.signup-box {
+  box-sizing: border-box;
+}
+
+.signup-button:disabled {
+  opacity: 0.6;
+  cursor: wait;
 }
 </style>

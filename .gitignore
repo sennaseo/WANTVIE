@@ -294,3 +294,6 @@ docs/_book
 test/
 
 # End of https://www.toptal.com/developers/gitignore/api/python,django,visualstudiocode,vue
+# 도구 설정
+.serena/
+staticfiles/

@@ -1,135 +1,58 @@
 <template>
-  <div class="boxoffice-container">
-    
-    <!-- 로딩 상태 -->
-    <div v-if="movieStore.isLoading" class="loading">
-      로딩중...
-    </div>
-    
-    <!-- 에러 상태 -->
-    <div v-else-if="movieStore.error" class="error">
-      {{ movieStore.error }}
-    </div>
-    
-    <!-- 박스오피스 슬라이더 -->
-    <div v-else class="slider-container">
-      <h2 class="title">박스오피스 인기 영화</h2>
-      <button class="slide-button prev" @click="slideLeft">
-        <span class="arrow">❮</span>
-      </button>
+  <section class="boxoffice-container">
+    <div class="slider-container">
+      <h2 class="title">{{ status.data?.boxoffice ? '상영 중 인기 영화' : '박스오피스 인기 영화' }}</h2>
+      <ListState :list="list" @retry="catalog.load(URL)" />
+      <template v-if="list.movies.length">
+        <button class="slide-button prev" aria-label="이전" @click="slide(-1)">
+          <span class="arrow">❮</span>
+        </button>
 
-      <div class="slider-wrapper" ref="sliderWrapper">
-        <div class="movie-slider">
-          <div 
-            v-for="movie in movieStore.boxOfficeMovies"
-            :key="movie.id"
-            class="movie-card"
-            @click="goToDetail(movie.movie_id)"
-          >
-            <div class="rank-badge">{{ movie.rank }}</div>
-            <div class="poster-container">
-              <img 
-                :src="movie.poster" 
-                :alt="movie.title"
-                class="movie-poster"
-                @click="goToDetail(movie.movie_id)"
-              >
-              <button 
-                @click.stop="handleLikeClick(movie.movie_id)"
-                class="like-button"
-                :class="{ 'liked': isLiked(movie.movie_id) }"
-                :disabled="isLikeLoading"
-              >
-                <span v-if="isLiked(movie.movie_id)">♥</span>
-                <span v-else>♡</span>
-              </button>
-              <img class="movie-reel" src="@/assets/film.png" alt="">
+        <div ref="slider" class="slider-wrapper">
+          <div class="movie-slider">
+            <div v-for="movie in list.movies" :key="movie.id" class="movie-card">
+              <div class="rank-badge">{{ movie.rank }}</div>
+              <div class="poster-container">
+                <RouterLink :to="{ name: 'MovieDetail', params: { id: movie.id } }">
+                  <img :src="movie.poster" :alt="movie.title" class="movie-poster" loading="lazy">
+                </RouterLink>
+                <button
+                  class="like-button"
+                  :class="{ liked: isLiked(movie.id) }"
+                  :aria-pressed="isLiked(movie.id)"
+                  :aria-label="`${movie.title} 좋아요`"
+                  :disabled="pendingId === movie.id"
+                  @click="toggleLike(movie.id)"
+                >
+                  {{ isLiked(movie.id) ? '♥' : '♡' }}
+                </button>
+                <img class="movie-reel" src="@/assets/film.png" alt="">
+              </div>
             </div>
           </div>
         </div>
-      </div>
 
-      <button class="slide-button next" @click="slideRight">
-        <span class="arrow">❯</span>
-      </button>
+        <button class="slide-button next" aria-label="다음" @click="slide(1)">
+          <span class="arrow">❯</span>
+        </button>
+      </template>
     </div>
-  </div>
+  </section>
 </template>
 
 <script setup>
-import { ref, onMounted } from 'vue'
-import { useRouter } from 'vue-router'
-import { useMovieStore } from '@/stores/movie'
-import { useAccountStore } from '@/stores/account';
+import ListState from '@/components/ListState.vue'
+import { useLike } from '@/composables/useLike'
+import { useSlider } from '@/composables/useSlider'
+import { useCatalogStore } from '@/stores/catalog'
 
-const router = useRouter()
-const movieStore = useMovieStore()
-const sliderWrapper = ref(null)
-const accountStore  = useAccountStore()
-const isLikeLoading = ref(false)  // 좋아요 로딩 상태 추가
+const URL = 'boxoffice/'
 
-// 슬라이드 컨트롤
-const slideLeft = () => {
-  if (sliderWrapper.value) {
-    sliderWrapper.value.scrollBy({
-      left: -320,
-      behavior: 'smooth'
-    })
-  }
-}
-
-const slideRight = () => {
-  if (sliderWrapper.value) {
-    sliderWrapper.value.scrollBy({
-      left: 320,
-      behavior: 'smooth'
-    })
-  }
-}
-
-// 좋아요 기능
-const handleLikeClick = async (movieId) => {
-  try {
-    if (!accountStore.isLogin) {
-      router.push('/login')
-      return
-    }
-    
-    isLikeLoading.value = true
-    await movieStore.toggleMovieLike(movieId)
-  } catch (error) {
-    console.error('좋아요 처리 중 오류:', error)
-  } finally {
-    isLikeLoading.value = false
-  }
-}
-
-const isLiked = (movieId) => {
-  try {
-    return movieStore.isMovieLiked(movieId)
-  } catch (error) {
-    console.error('좋아요 상태 확인 중 오류:', error)
-    return false
-  }
-}
-
-// 영화 상세 페이지로 이동
-const goToDetail = (movieId) => {
-  router.push(`/movies/${movieId}`)
-}
-
-onMounted(async () => {
-  try {
-    if (accountStore.isLogin) {
-      await movieStore.initializeLikedMovies()
-    } else {
-      movieStore.resetLikedMovies()
-    }
-    await movieStore.fetchBoxOffice()
-  } catch (error) {
-    console.error('데이터 로드 중 오류:', error)
-  }
-})
+const catalog = useCatalogStore()
+const list = catalog.load(URL)
+const status = catalog.load('status/')
+const { slider, slide } = useSlider()
+const { isLiked, toggleLike, pendingId } = useLike('movies')
 </script>
 
 <style scoped>
@@ -316,5 +239,34 @@ onMounted(async () => {
 .like-button:disabled {
   opacity: 0.5;
   cursor: wait;
+}
+
+.slider-wrapper {
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+@media (max-width: 768px) {
+  .boxoffice-container {
+    padding: 20px 0;
+  }
+
+  .slider-container {
+    padding: 0 16px;
+  }
+
+  .slide-button {
+    display: none;
+  }
+
+  .movie-slider {
+    gap: 12px;
+    padding: 20px 0;
+  }
+
+  .movie-card {
+    flex-basis: 220px;
+    padding-right: 44px;
+  }
 }
 </style>

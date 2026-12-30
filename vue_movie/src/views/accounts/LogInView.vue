@@ -1,69 +1,50 @@
 <template>
-  <div class="login-container">
+  <main class="login-container">
     <div class="login-box">
       <h1 class="title">Welcome Back!</h1>
-      <form @submit.prevent="logIn" class="login-form">
+      <form class="login-form" @submit.prevent="submit(() => store.logIn(form))">
         <div class="form-group">
           <label for="username">Username</label>
-          <div class="input-wrapper">
-            <input 
-              type="text" 
-              id="username" 
-              v-model.trim="username"
-              placeholder="Enter your username"
-              class="form-input">
-          </div>
+          <input id="username" v-model.trim="form.username" required autocomplete="username" placeholder="Enter your username" class="form-input">
         </div>
-        
         <div class="form-group">
           <label for="password">Password</label>
-          <div class="input-wrapper">
-            <input 
-              type="password" 
-              id="password" 
-              v-model.trim="password"
-              placeholder="Enter your password"
-              class="form-input">
-          </div>
+          <input id="password" v-model="form.password" type="password" required autocomplete="current-password" placeholder="Enter your password" class="form-input">
         </div>
+        <p v-if="error" class="error" role="alert">{{ error }}</p>
 
-        <button type="submit" class="login-button">
-          Log In
-        </button>
+        <button class="login-button" :disabled="isLoading">Log In</button>
       </form>
+      <button class="guest-button" :disabled="isLoading" @click="submit(store.logInAsGuest)">가입 없이 둘러보기</button>
+      <RouterLink class="link" :to="{ name: 'SignUpView', query: $route.query }">회원가입</RouterLink>
     </div>
-  </div>
+  </main>
 </template>
 
 <script setup>
-import { useAccountStore } from '@/stores/account';
-import { ref, onMounted } from 'vue';
-import { useRouter, useRoute } from 'vue-router'
+import { reactive, ref } from 'vue'
+
+import { errorMessage } from '@/api/client'
+import { useLogin } from '@/composables/useLogin'
+import { useAccountStore } from '@/stores/account'
+
 const store = useAccountStore()
-const router = useRouter()
-const route = useRoute()
-const username = ref(null)
-const password = ref(null)
+const { goBack } = useLogin()
+const form = reactive({ username: '', password: '' })
+const isLoading = ref(false)
+const error = ref('')
 
-const logIn = function(){
-  const payload = {
-    username: username.value,
-    password: password.value
+async function submit(logIn) {
+  isLoading.value = true
+  error.value = ''
+  try {
+    await logIn()
+    await goBack()
+  } catch (failure) {
+    error.value = errorMessage(failure, '로그인하지 못했습니다.')
+  } finally {
+    isLoading.value = false
   }
-  store.logIn(payload)
-}
-
-onMounted(() => {
-  const token = localStorage.getItem('token')
-  if (token) {
-    const redirectPath = route.query.redirect || '/'
-    router.push(redirectPath)
-  }
-})
-
-const handleLoginSuccess = () => {
-  const redirectPath = route.query.redirect || '/'
-  router.push(redirectPath)
 }
 </script>
 
@@ -114,11 +95,6 @@ const handleLoginSuccess = () => {
   font-size: 0.875rem;
   font-weight: 500;
   padding-left: 0.25rem;
-}
-
-.input-wrapper {
-  width: 100%;
-  position: relative;
 }
 
 .form-input {
@@ -189,5 +165,49 @@ const handleLoginSuccess = () => {
   .login-button {
     height: 44px;
   }
+}
+
+.error {
+  margin: 0;
+  color: #ff7b7b;
+  font-size: 0.875rem;
+}
+
+.login-box {
+  box-sizing: border-box;
+}
+
+.guest-button {
+  width: 100%;
+  height: 48px;
+  margin-top: 12px;
+  border: 1px solid #2d3748;
+  border-radius: 0.5rem;
+  background: none;
+  color: #e2e8f0;
+  font-size: 1rem;
+  cursor: pointer;
+}
+
+.guest-button:hover {
+  border-color: #22c55e;
+}
+
+.login-button:disabled,
+.guest-button:disabled {
+  opacity: 0.6;
+  cursor: wait;
+}
+
+.link {
+  display: block;
+  margin-top: 24px;
+  color: #a0aec0;
+  font-size: 0.875rem;
+  text-align: center;
+}
+
+.link:hover {
+  color: #22c55e;
 }
 </style>

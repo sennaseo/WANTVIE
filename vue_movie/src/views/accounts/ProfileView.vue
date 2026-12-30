@@ -1,215 +1,123 @@
 <template>
-  <div v-if="loading" class="profile-container">
-    <div class="loading">Loading...</div>
-  </div>
-  
-  <div v-else class="profile-container">
-    <div class="profile-header">
-      <div class="header-content">
-        <div class="profile-image"></div>
-        <div class="profile-info">
-          <h1>{{ profileData?.username || '사용자' }}</h1>
-          <!-- 본인 프로필이 아닐 때만 팔로워/팔로잉 정보와 토글 버튼 표시 -->
-          <p class="follow-info">
-            팔로워: {{ followData.followersCount }} | 팔로잉: {{ followData.followingsCount }}
-          </p>
-          <template v-if="!isOwnProfile">
-            <button
-              v-if="store.isLogin"
-              @click="handleFollowToggle"
-              :class="['follow-btn', { 'following': followData.isFollowing }]"
-            >
-              {{ followData.isFollowing ? '팔로잉' : '팔로우' }}
+  <main class="profile-container">
+    <p v-if="error" class="loading" role="alert">{{ error }}</p>
+    <p v-else-if="!profile" class="loading">불러오는 중...</p>
+
+    <template v-else>
+      <div class="profile-header">
+        <div class="header-content">
+          <div class="profile-image">{{ profile.username[0] }}</div>
+          <div class="profile-info">
+            <h1>{{ profile.username }}</h1>
+            <p class="follow-info">
+              <button :aria-expanded="opened === 'followers'" @click="openPeople('followers')">팔로워 {{ profile.followers_count }}</button>
+              |
+              <button :aria-expanded="opened === 'followings'" @click="openPeople('followings')">팔로잉 {{ profile.followings_count }}</button>
+            </p>
+            <p v-if="opened" class="people">
+              <RouterLink v-for="person in people" :key="person.id" :to="{ name: 'ProfileView', params: { id: person.id } }">
+                {{ person.username }}
+              </RouterLink>
+              <span v-if="!people.length">아직 없습니다.</span>
+            </p>
+            <button v-if="!isOwn" :class="['follow-btn', { following: profile.is_following }]" @click="toggleFollow">
+              {{ profile.is_following ? '팔로잉' : '팔로우' }}
             </button>
-          </template>
-          <button 
-            v-if="isOwnProfile"
-            class="edit-btn"
-          >
-            프로필 수정 ✎
-          </button>
+          </div>
         </div>
       </div>
-    </div>
 
-    <div class="profile-layout">
-      <nav class="side-menu">
-        <div class="slider" :style="sliderStyle"></div>
-        <button 
-          :class="['menu-item', { active: activeTab === 'profile' }]" 
-          @click="activeTab = 'profile'"
-        >
-          My Profile
-        </button>
-        <button 
-          :class="['menu-item', { active: activeTab === 'liked' }]" 
-          @click="activeTab = 'liked'"
-        >
-          Liked List
-        </button>
-      </nav>
+      <div class="profile-layout">
+        <nav v-if="isOwn" class="side-menu">
+          <div class="slider" :class="{ liked: tab === 'liked' }"></div>
+          <button :class="['menu-item', { active: tab === 'profile' }]" @click="tab = 'profile'">My Profile</button>
+          <button :class="['menu-item', { active: tab === 'liked' }]" @click="tab = 'liked'">Liked List</button>
+        </nav>
 
-      <main class="main-content">
-        <template v-if="activeTab === 'profile'">
-          <section class="playlist-section">
-            <h2 v-if="!isOwnProfile">{{profileData?.username}} 님의 플레이 리스트</h2>
-            <h2 v-else> 나의 플레이 리스트</h2>
-            
-            <div class="playlist-grid">
-              <div class="playlist-list">
-                <div 
-                  v-for="playlist in playlists" 
-                  :key="playlist.id" 
-                  class="playlist-item"
-                >
-                  <div class="thumbnail"></div>
-                  <div class="info">
-                    <h3>{{ playlist.title }}</h3>
-                    <p>좋아요 {{ playlist.likes }}개</p>
-                  </div>
-                  <span class="date">{{ playlist.date }}</span>
-                </div>
+        <div class="main-content">
+          <ProfileViewLiked v-if="isOwn && tab === 'liked'" />
+          <template v-else>
+            <section class="playlist-section">
+              <h2>{{ isOwn ? '나의 플레이 리스트' : `${profile.username} 님의 플레이 리스트` }}</h2>
+              <div class="playlist-grid" :class="{ single: !isOwn }">
+                <PlaylistRows :playlists="playlists" empty="만든 플레이 리스트가 없습니다." />
+                <button v-if="isOwn" class="add-playlist" @click="isCreating = true">
+                  <span class="add-content">
+                    <span class="plus">+</span>
+                    <span class="text">플레이 리스트 만들기</span>
+                  </span>
+                </button>
               </div>
+            </section>
 
-              <div v-if="isOwnProfile" class="add-playlist">
-                <div class="add-content">
-                  <span class="plus">+</span>
-                  <span class="text">플레이 리스트 만들기</span>
-                </div>
-              </div>
-            </div>
-          </section>
-
-          <section class="review-section">
-            <h2 v-if="isOwnProfile">리뷰</h2>
-            <ProfileViewReview v-if="isOwnProfile" />
-          </section>
-        </template>
-        <ProfileViewLiked v-else />
-      </main>
-    </div>
-  </div>
+            <section v-if="isOwn" class="review-section">
+              <h2>리뷰</h2>
+              <ProfileViewReview />
+            </section>
+          </template>
+        </div>
+      </div>
+      <PlaylistForm v-if="isCreating" @close="isCreating = false" @saved="openPlaylist" />
+    </template>
+  </main>
 </template>
 
 <script setup>
-import { ref, computed, onMounted, watch } from 'vue';
-import { useRoute, useRouter } from 'vue-router';
-import { useAccountStore } from '@/stores/account';
-import ProfileViewLiked from '@/components/accounts/ProfileViewLiked.vue';
-import ProfileViewReview from '@/components/accounts/ProfileViewReview.vue';
+import { computed, ref, watch } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
 
-const router = useRouter();
-const route = useRoute();
-const store = useAccountStore();
-const activeTab = ref('profile');
-const loading = ref(true);
-const profileData = ref(null);
+import { api, errorMessage } from '@/api/client'
+import PlaylistForm from '@/components/accounts/PlaylistForm.vue'
+import PlaylistRows from '@/components/accounts/PlaylistRows.vue'
+import ProfileViewLiked from '@/components/accounts/ProfileViewLiked.vue'
+import ProfileViewReview from '@/components/accounts/ProfileViewReview.vue'
+import { useLogin } from '@/composables/useLogin'
+import { useAccountStore } from '@/stores/account'
 
-const playlists = ref([
-  {
-    id: 1,
-    title: '30분 이내의 짧은 영화 플레이 리스트',
-    likes: 5,
-    date: '2024.05.06'
-  },
-  {
-    id: 2,
-    title: '쓸쓸 생각나는 플레이 리스트',
-    likes: 5,
-    date: '2024.05.06'
-  },
-  {
-    id: 3,
-    title: '맑고맑은 플레이 리스트',
-    likes: 5,
-    date: '2024.05.06'
-  },
-  {
-    id: 4,
-    title: '행복하고 자유로운 플레이 리스트',
-    likes: 5,
-    date: '2024.05.06'
-  }
-]);
+const route = useRoute()
+const router = useRouter()
+const account = useAccountStore()
+const { requireLogin } = useLogin()
 
-// route.params.id가 없을 경우 currentUser.id를 사용
-const currentProfileId = computed(() => {
-  return route.params.id || store.currentUser?.id?.toString();
-});
+const profile = ref(null)
+const playlists = ref([])
+const error = ref('')
+const tab = ref('profile')
+const isCreating = ref(false)
+const opened = ref(null)
+const people = ref([])
+const isOwn = computed(() => !!profile.value && account.user?.id === profile.value.id)
 
-// 본인 프로필 여부 확인
-const isOwnProfile = computed(() => {
-  if (!store.currentUser || !currentProfileId.value) return false;
-  return String(store.currentUser.id) === String(currentProfileId.value);
-});
-
-const followData = computed(() => store.followData);
-
-const sliderStyle = computed(() => ({
-  transform: `translateY(${activeTab.value === 'profile' ? '0' : '48px'})`
-}));
-
-// 프로필 데이터 로드
-const loadProfileData = async () => {
-  if (!currentProfileId.value) {
-    loading.value = false;
-    return;
-  }
-
-  loading.value = true;
+async function load(id) {
+  profile.value = null
+  error.value = ''
+  tab.value = 'profile'
+  opened.value = null
   try {
-    // 프로필 정보 로드
-    const data = await store.getProfileInfo(currentProfileId.value);
-    profileData.value = data;
-    
-    // 팔로워/팔로잉 정보 업데이트
-    const [followersData, followingsData] = await Promise.all([
-      store.getFollowers(currentProfileId.value),
-      store.getFollowings(currentProfileId.value)
-    ]);
-    
-    store.followData = {
-      followersCount: followersData.length,
-      followingsCount: followingsData.length,
-      isFollowing: store.isLogin && followersData.some(user => 
-        String(user.id) === String(store.currentUser?.id)
-      )
-    };
-  } catch (error) {
-    console.error('프로필 데이터 로드 실패:', error);
-  } finally {
-    loading.value = false;
+    const [user, list] = await Promise.all([api.get(`users/${id}/`), api.get(`users/${id}/playlists/`)])
+    if (id !== route.params.id) return
+    profile.value = user.data
+    playlists.value = list.data
+  } catch (failure) {
+    if (id === route.params.id) error.value = errorMessage(failure, '프로필을 불러오지 못했습니다.')
   }
-};
+}
 
-// 팔로우/언팔로우 토글 핸들러
-const handleFollowToggle = async () => {
-  if (!route.params.id) return;
-  
-  try {
-    await store.toggleFollow(route.params.id);
-    // 팔로우 토글 후 프로필 데이터 새로고침
-    await loadProfileData();
-  } catch (error) {
-    console.error('팔로우 토글 실패:', error);
-  }
-};
+async function openPeople(kind) {
+  if (opened.value === kind) return (opened.value = null)
+  people.value = (await api.get(`${kind}/${profile.value.id}`)).data
+  opened.value = kind
+}
 
-// 컴포넌트 마운트 시 초기화
-onMounted(async () => {
-  if (store.isLogin && !store.currentUser) {
-    await store.fetchCurrentUser();
-  }
-  await loadProfileData();
-});
+async function toggleFollow() {
+  if (!requireLogin()) return
+  profile.value = (await api.post(`follow/${profile.value.id}`)).data
+  opened.value = null
+}
 
-// 프로필 ID가 변경될 때마다 데이터 다시 로드
-watch(currentProfileId, (newId) => {
-  if (newId) {
-    loadProfileData();
-  }
-});
+const openPlaylist = ({ id }) => router.push({ name: 'PlaylistView', params: { id } })
 
+watch(() => route.name === 'ProfileView' && route.params.id, (id) => id && load(id), { immediate: true })
 </script>
 
 <style scoped>
@@ -255,25 +163,6 @@ watch(currentProfileId, (newId) => {
   color: #888;
   font-size: 14px;
   margin-bottom: 8px;
-}
-
-.badge {
-  background: #222;
-  color: #888;
-  padding: 4px 12px;
-  border-radius: 4px;
-  font-size: 12px;
-}
-
-.edit-btn {
-  position: absolute;
-  top: 0;
-  right: 20px;
-  background: none;
-  border: none;
-  color: #666;
-  cursor: pointer;
-  font-size: 14px;
 }
 
 .profile-layout {
@@ -332,47 +221,6 @@ h2 {
   grid-template-columns: 3fr 1fr;
   gap: 20px;
   margin-bottom: 40px;
-}
-
-.playlist-list {
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-}
-
-.playlist-item {
-  display: flex;
-  align-items: center;
-  background: #1a1a1a;
-  padding: 15px;
-  border-radius: 8px;
-}
-
-.thumbnail {
-  width: 50px;
-  height: 50px;
-  background: #2a2a2a;
-  border-radius: 4px;
-  margin-right: 15px;
-}
-
-.info {
-  flex: 1;
-}
-
-.info h3 {
-  font-size: 15px;
-  margin-bottom: 4px;
-}
-
-.info p {
-  color: #888;
-  font-size: 13px;
-}
-
-.date {
-  color: #888;
-  font-size: 13px;
 }
 
 .add-playlist {
@@ -437,5 +285,101 @@ h2 {
 .follow-btn.following:hover {
   background: #ff4444;
   border-color: #ff4444;
+}
+
+.loading {
+  margin: 0;
+  padding: 120px 20px;
+  color: #888;
+  text-align: center;
+}
+
+.profile-image {
+  display: grid;
+  place-items: center;
+  color: #22c55e;
+  font-size: 44px;
+}
+
+.slider.liked {
+  transform: translateY(48px);
+}
+
+.side-menu {
+  align-self: flex-start;
+}
+
+.main-content {
+  min-width: 0;
+  padding-bottom: 60px;
+}
+
+.playlist-grid.single {
+  grid-template-columns: 1fr;
+}
+
+.add-playlist {
+  border: 0;
+  font-size: 15px;
+}
+
+.follow-info button {
+  padding: 4px;
+  border: 0;
+  background: none;
+  color: inherit;
+  font-size: inherit;
+  cursor: pointer;
+}
+
+.follow-info button:hover {
+  color: white;
+}
+
+.people {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px 16px;
+  color: #ccc;
+  font-size: 14px;
+}
+
+.people a:hover {
+  color: #22c55e;
+}
+
+@media (max-width: 1000px) {
+  .profile-container {
+    padding: 0 20px;
+  }
+}
+
+@media (max-width: 768px) {
+  .profile-layout {
+    flex-direction: column;
+    gap: 24px;
+  }
+
+  .side-menu {
+    display: flex;
+    width: 100%;
+  }
+
+  .slider {
+    width: 50%;
+  }
+
+  .slider.liked {
+    transform: translateX(100%);
+  }
+
+  .playlist-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .add-playlist {
+    min-height: 140px;
+  }
 }
 </style>

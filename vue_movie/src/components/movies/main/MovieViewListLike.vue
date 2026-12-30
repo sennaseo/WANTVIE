@@ -1,191 +1,85 @@
 <template>
-  <div class="container">
+  <section class="container">
     <div class="playlist-container">
       <div class="header">
         <h2 class="main-title">평점 순 영화</h2>
-        <div class="header-buttons">
-          <button class="more-button">더보기</button>
-        </div>
+        <button v-if="pages.length > 1 || showAll" class="more-button" @click="showAll = !showAll">
+          {{ showAll ? '접기' : '더보기' }}
+        </button>
       </div>
 
+      <ListState :list="list" @retry="catalog.load(URL)" />
       <div class="chart-container">
-        <button 
-          class="nav-button prev" 
-          @click="handlePrev" 
-          v-show="currentPage > 0 && !showAllSections"
-        >
+        <button v-if="page > 0" class="nav-button prev" aria-label="이전" @click="page--">
           <span>❮</span>
         </button>
-        
-        <div class="chart-slider" ref="sliderRef">
-          <div 
-            class="chart-wrapper"
-            :class="{ 'show-all': showAllSections }"
-            :style="showAllSections ? {} : { transform: `translateX(-${currentPage * 100}%)` }"
-          >
-            <template v-for="(page, pageIndex) in paginatedSections" :key="pageIndex">
-              <div class="chart-page">
-                <div class="chart-sections">
-                  <div 
-                    v-for="section in page" 
-                    :key="section.id"
-                    class="chart-section"
+
+        <div class="chart-slider">
+          <div class="chart-wrapper" :style="{ transform: `translateX(-${page * 100}%)` }">
+            <div v-for="(sections, index) in pages" :key="index" class="chart-page" :inert="index !== page">
+              <div class="chart-sections">
+                <div v-for="section in sections" :key="section[0].id" class="chart-section">
+                  <RouterLink
+                    v-for="movie in section"
+                    :key="movie.id"
+                    class="chart-item"
+                    :to="{ name: 'MovieDetail', params: { id: movie.id } }"
                   >
-                    <div 
-                      v-for="movie in section.items" 
-                      :key="movie.id" 
-                      class="chart-item"
-                      @click="goToMovie(movie.id)"
-                    >
-                      <span class="rank">
-                        {{ movie.rank }}
-                      </span>
-                      <div class="thumbnail">
-                        <img 
-                          :src="movie.poster" 
-                          :alt="movie.title"
-                          @error="handleImageError"
-                          loading="lazy"
-                          class="thumbnail-img"
-                        >
-                      </div>
-                      <div class="song-info">
-                        <h3>{{ movie.title }}</h3>
-                        <p>{{ formatDate(movie.release_date) }} • ⭐ {{ movie.vote_average }}</p>
-                      </div>
+                    <span class="rank">{{ movie.rank }}</span>
+                    <div class="thumbnail">
+                      <img :src="movie.poster" alt="" loading="lazy" class="thumbnail-img">
                     </div>
-                  </div>
+                    <div class="song-info">
+                      <h3>{{ movie.title }}</h3>
+                      <p>{{ movie.release_date.slice(0, 4) }} • ⭐ {{ movie.vote_average }}</p>
+                    </div>
+                  </RouterLink>
                 </div>
               </div>
-            </template>
+            </div>
           </div>
         </div>
 
-        <button 
-          class="nav-button next" 
-          @click="handleNext" 
-          v-show="currentPage < totalPages - 1 && !showAllSections"
-        >
+        <button v-if="page < pages.length - 1" class="nav-button next" aria-label="다음" @click="page++">
           <span>❯</span>
         </button>
       </div>
     </div>
-  </div>
+  </section>
 </template>
 
 <script setup>
-import { ref, computed, onMounted, onUnmounted } from 'vue'
-import { useRouter } from 'vue-router'
-import axios from 'axios'
+import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 
-const router = useRouter()
-const currentPage = ref(0)
-const sliderRef = ref(null)
-const movies = ref([])
+import ListState from '@/components/ListState.vue'
+import { useCatalogStore } from '@/stores/catalog'
 
-const getInitialScreenSize = () => {
-  if (typeof window === 'undefined') return 1200
-  return window.innerWidth
-}
+const URL = 'top_rated_movies/'
+const ROWS = 5
 
-const screenWidth = ref(getInitialScreenSize())
+const catalog = useCatalogStore()
+const list = catalog.load(URL)
+const page = ref(0)
+const showAll = ref(false)
+const width = ref(window.innerWidth)
 
-const showAllSections = computed(() => {
-  return screenWidth.value >= 2400
+const chunk = (items, size) =>
+  Array.from({ length: Math.ceil(items.length / size) }, (_, i) => items.slice(i * size, (i + 1) * size))
+
+const columns = computed(() => {
+  if (width.value >= 2400) return 4
+  if (width.value >= 1200) return 3
+  return width.value >= 768 ? 2 : 1
 })
-
-const sectionsPerPage = computed(() => {
-  if (screenWidth.value >= 2400) return 4
-  if (screenWidth.value >= 1200) return 3
-  if (screenWidth.value >= 768) return 2
-  return 1
+const pages = computed(() => {
+  const sections = chunk(list.movies, ROWS)
+  return showAll.value ? [sections] : chunk(sections, columns.value)
 })
+watch(pages, () => (page.value = Math.max(0, Math.min(page.value, pages.value.length - 1))))
 
-// 영화 데이터를 섹션으로 변환
-const chartSections = computed(() => {
-  const sections = []
-  const itemsPerSection = 5
-
-  for (let i = 0; i < movies.value.length; i += itemsPerSection) {
-    const sectionMovies = movies.value.slice(i, i + itemsPerSection)
-    sections.push({
-      id: Math.floor(i / itemsPerSection) + 1,
-      items: sectionMovies
-    })
-  }
-
-  return sections
-})
-
-const paginatedSections = computed(() => {
-  if (showAllSections.value) return [chartSections.value]
-  
-  const pages = []
-  const itemsPerPage = sectionsPerPage.value
-  
-  for (let i = 0; i < chartSections.value.length; i += itemsPerPage) {
-    const page = chartSections.value.slice(i, Math.min(i + itemsPerPage, chartSections.value.length))
-    pages.push(page)
-  }
-  
-  return pages
-})
-
-const totalPages = computed(() => paginatedSections.value.length)
-
-const handleResize = () => {
-  const newWidth = window.innerWidth
-  if (newWidth !== screenWidth.value) {
-    screenWidth.value = newWidth
-    if (currentPage.value >= totalPages.value) {
-      currentPage.value = Math.max(0, totalPages.value - 1)
-    }
-  }
-}
-
-const formatDate = (dateString) => {
-  const date = new Date(dateString)
-  return date.getFullYear()
-}
-
-// 영화 데이터 가져오기
-const fetchMovies = async () => {
-  try {
-    const response = await axios.get('http://127.0.0.1:8000/api/v1/top_rated_movies/')
-    movies.value = response.data
-  } catch (error) {
-    console.error('영화 데이터를 가져오는데 실패했습니다:', error)
-  }
-}
-
-onMounted(() => {
-  window.addEventListener('resize', handleResize)
-  fetchMovies()
-})
-
-onUnmounted(() => {
-  window.removeEventListener('resize', handleResize)
-})
-
-const handleNext = () => {
-  if (currentPage.value < totalPages.value - 1) {
-    currentPage.value++
-  }
-}
-
-const handlePrev = () => {
-  if (currentPage.value > 0) {
-    currentPage.value--
-  }
-}
-
-const goToMovie = (movieId) => {
-  router.push(`/movies/${movieId}`)
-}
-
-const handleImageError = (event) => {
-  event.target.src = '/path/to/fallback/image.jpg' // 대체 이미지 경로 설정
-}
+const onResize = () => (width.value = window.innerWidth)
+onMounted(() => window.addEventListener('resize', onResize))
+onUnmounted(() => window.removeEventListener('resize', onResize))
 </script>
 
 <style scoped>
@@ -421,6 +315,56 @@ const handleImageError = (event) => {
   .thumbnail-img {
     image-rendering: -webkit-optimize-contrast;
     image-rendering: crisp-edges;
+  }
+}
+
+.header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+
+.more-button {
+  padding: 6px 16px;
+  border: 1px solid #555;
+  border-radius: 20px;
+  background: none;
+  color: #ddd;
+  cursor: pointer;
+}
+
+.rank {
+  flex: 0 0 24px;
+  text-align: center;
+}
+
+.song-info {
+  min-width: 0;
+}
+
+.nav-button.prev {
+  left: 0;
+}
+
+@media (max-width: 767px) {
+  .playlist-container {
+    padding: 0 16px;
+  }
+
+  .header {
+    padding-right: 0;
+  }
+
+  .chart-slider {
+    margin-right: 0;
+  }
+
+  .chart-sections {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .nav-button {
+    background: rgba(0, 0, 0, 0.7);
   }
 }
 </style>

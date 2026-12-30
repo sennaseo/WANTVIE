@@ -1,93 +1,45 @@
 <template>
   <div class="reviews-section">
-    <div v-if="isLoading" class="loading">
-      로딩 중...
-    </div>
-    <div v-else-if="error" class="error-message">
-      {{ error }}
-    </div>
-    <div v-else-if="userReviews.length === 0" class="empty-message">
-      작성한 리뷰가 없습니다.
-    </div>
+    <p v-if="error" class="error-message" role="alert">{{ error }}</p>
+    <p v-else-if="!reviews" class="loading">불러오는 중...</p>
+    <p v-else-if="!reviews.length" class="empty-message">작성한 리뷰가 없습니다.</p>
     <div v-else class="reviews-list">
-      <div v-for="review in userReviews" 
-           :key="review.id" 
-           class="review-item"
-           @click="goToMovie(review.movie_id)"
+      <RouterLink
+        v-for="review in reviews"
+        :key="review.id"
+        class="review-item"
+        :to="{ name: 'MovieDetail', params: { id: review.movie.id } }"
       >
         <div class="movie-info">
-          <img 
-            :src="`https://image.tmdb.org/t/p/w500/${review.movie_poster}`" 
-            :alt="review.movie_title"
-            class="movie-thumbnail"
-            @error="handleImageError"
-          >
+          <img :src="review.movie.poster" alt="" class="movie-thumbnail" loading="lazy">
           <div class="movie-details">
-            <h3 class="movie-title">{{ review.movie_title }}</h3>
-            <div class="rating">
-              ★ {{ review.rank }}
-            </div>
+            <h3 class="movie-title">{{ review.movie.title }}</h3>
+            <div class="rating">★ {{ review.rank }}</div>
           </div>
         </div>
-        <div class="review-content">
-          <p class="review-text">{{ review.content }}</p>
-          <div class="review-footer">
-            <span class="review-date">{{ formatDate(review.created_at) }}</span>
-            <span class="comments-count">
-              댓글 {{ review.comments?.length || 0 }}개
-            </span>
-          </div>
+        <p class="review-text">{{ review.content }}</p>
+        <div class="review-footer">
+          <span>{{ formatDate(review.created_at) }}</span>
+          <span>댓글 {{ review.comments.length }}개</span>
         </div>
-      </div>
+      </RouterLink>
     </div>
   </div>
 </template>
 
 <script setup>
-import { ref, onMounted } from 'vue';
-import { useReviewStore } from '@/stores/review';
-import { useRouter } from 'vue-router';
+import { ref } from 'vue'
 
-const reviewStore = useReviewStore();
-const router = useRouter();
-const isLoading = ref(false);
-const error = ref(null);
+import { api, errorMessage } from '@/api/client'
+import { formatDate } from '@/utils'
 
-const { userReviews } = reviewStore;
+const reviews = ref(null)
+const error = ref('')
 
-const formatDate = (dateString) => {
-  return new Date(dateString).toLocaleDateString('ko-KR', {
-    year: 'numeric',
-    month: 'long',
-    day: 'numeric'
-  });
-};
-
-const goToMovie = (movieId) => {
-  router.push(`/movies/${movieId}`);
-};
-
-const handleImageError = (event) => {
-  event.target.src = '/placeholder-movie.jpg';
-};
-
-const fetchUserReviews = async () => {
-  isLoading.value = true;
-  error.value = null;
-  
-  try {
-    await reviewStore.getUserReviews();
-  } catch (err) {
-    console.error('Failed to fetch user reviews:', err);
-    error.value = '리뷰를 불러오는데 실패했습니다.';
-  } finally {
-    isLoading.value = false;
-  }
-};
-
-onMounted(() => {
-  fetchUserReviews();
-});
+api
+  .get('user/reviews_comments/')
+  .then(({ data }) => (reviews.value = data.reviews))
+  .catch((failure) => (error.value = errorMessage(failure, '리뷰를 불러오지 못했습니다.')))
 </script>
 
 <style scoped>
@@ -180,10 +132,6 @@ onMounted(() => {
   font-size: 16px;
 }
 
-.review-content {
-  color: #fff;
-}
-
 .review-text {
   line-height: 1.6;
   margin-bottom: 15px;
@@ -198,7 +146,9 @@ onMounted(() => {
   font-size: 14px;
 }
 
-.comments-count {
-  color: #888;
+.reviews-section {
+  height: auto;
+  max-height: 600px;
+  padding: 0;
 }
 </style>
