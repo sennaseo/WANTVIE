@@ -1,243 +1,88 @@
 <template>
-  <Transition name="modal">
-    <div class="modal-overlay" @click.self="$emit('close')">
-      <button class="close-button" @click="$emit('close')">×</button>
-      
-      <div class="modal-strip-container">
-        <div 
-          v-for="(movie, index) in categoryMovies" 
-          :key="index"
-          class="modal-strip"
-          :class="{ 
-            'active': currentIndex === index,
-            'prev': index === currentIndex - 1,
-            'next': index === currentIndex + 1
-          }"
-          :style="getStripStyle(index)"
-          @click="handleStripClick(index, movie)"
-        >
-          <div class="strip-inner">
-            <img 
-              :src="movie.poster" 
-              :alt="movie.title"
-              loading="lazy"
-              @error="handleImageError"
-            >
-            <div class="movie-info" v-if="currentIndex === index">
-              <div class="title-like">
-                <h3>{{ movie.title }}</h3>
-                <button 
-                  @click.stop="handleLikeClick(movie.id)"
-                  class="like-button"
-                  :class="{ 'liked': isLiked(movie.id) }"
-                  :disabled="isLikeLoading"
-                >
-                  <span v-if="isLiked(movie.id)">♥</span>
-                  <span v-else>♡</span>
-                </button>
-              </div>
-              <p class="release-date">{{ formatDate(movie.release_date) }}</p>
-              <p class="overview">{{ movie.overview }}</p>
+  <dialog ref="dialog" class="modal-overlay" aria-label="영화 목록" @close="$emit('close')" @click.self="dialog.close()" @keydown="onKeydown">
+    <button class="close-button" aria-label="닫기" @click="dialog.close()">×</button>
+
+    <div class="modal-strip-container" @click.self="dialog.close()">
+      <div
+        v-for="(movie, index) in movies"
+        :key="movie.id"
+        class="modal-strip"
+        :class="{ active: currentIndex === index }"
+        :style="getStripStyle(index)"
+        @click="currentIndex = index"
+      >
+        <div class="strip-inner">
+          <img :src="movie.poster" :alt="movie.title">
+          <div v-if="currentIndex === index" class="movie-info">
+            <div class="title-like">
+              <h3>{{ movie.title }}</h3>
+              <button
+                class="like-button"
+                :class="{ liked: isLiked(movie.id) }"
+                :aria-pressed="isLiked(movie.id)"
+                :aria-label="`${movie.title} 좋아요`"
+                :disabled="pendingId === movie.id"
+                @click.stop="toggleLike(movie.id)"
+              >
+                {{ isLiked(movie.id) ? '♥' : '♡' }}
+              </button>
             </div>
+            <p class="release-date">{{ formatDate(movie.release_date) }}</p>
+            <p class="overview">{{ movie.overview }}</p>
+            <RouterLink class="detail-link" :to="{ name: 'MovieDetail', params: { id: movie.id } }">
+              상세보기 →
+            </RouterLink>
           </div>
         </div>
       </div>
-
-      <div class="navigation-buttons">
-        <button 
-          class="nav-button prev" 
-          @click.stop="prevSlide"
-          :disabled="currentIndex === 0"
-          v-show="currentIndex > 0"
-          aria-label="이전 영화"
-        >
-          ‹
-        </button>
-        <button 
-          class="nav-button next" 
-          @click.stop="nextSlide"
-          :disabled="currentIndex === categoryMovies.length - 1"
-          v-show="currentIndex < categoryMovies.length - 1"
-          aria-label="다음 영화"
-        >
-          ›
-        </button>
-      </div>
     </div>
-  </Transition>
+
+    <div class="navigation-buttons">
+      <button class="nav-button" aria-label="이전 영화" :disabled="currentIndex === 0" @click="move(-1)">‹</button>
+      <button class="nav-button" aria-label="다음 영화" :disabled="currentIndex === movies.length - 1" @click="move(1)">›</button>
+    </div>
+  </dialog>
 </template>
 
 <script setup>
-import { ref, onMounted, onUnmounted, watch, computed } from 'vue'
-import { useRouter } from 'vue-router'
-import { useMovieStore } from '@/stores/movie'
-import { useAccountStore } from '@/stores/account';
+import { onMounted, ref } from 'vue'
 
-const accountStore  = useAccountStore()
-const emit = defineEmits(['close'])
-const router = useRouter()
-const movieStore = useMovieStore()
+import { useLike } from '@/composables/useLike'
+import { formatDate } from '@/utils'
 
-const props = defineProps({
-  category: {
-    type: String,
-    required: true
-  },
-  initialIndex: {
-    type: Number,
-    default: 0
-  }
-})
+const props = defineProps({ movies: { type: Array, required: true } })
+defineEmits(['close'])
 
-const currentIndex = ref(props.initialIndex)
-const STRIP_WIDTH = 180
-const EXPANDED_WIDTH = 500
-const lastClickTime = ref(0)
-const DOUBLE_CLICK_THRESHOLD = 300
-const isLikeLoading = ref(false)  // 좋아요 로딩 상태 추가
+const { isLiked, toggleLike, pendingId } = useLike('movies')
+const dialog = ref(null)
+const currentIndex = ref(0)
 
-const categoryMovies = computed(() => {
-  switch(props.category) {
-    case 'thriller':
-      return movieStore.thrillerMovies
-    case 'fantasy':
-      return movieStore.fantasyMovies
-    case 'war':
-      return movieStore.warMovies
-    case 'animation':
-      return movieStore.animationMovies
-    default:
-      return movieStore.genreMovies[props.category] || []
-  }
-})
+const GAP = 20
+const stripWidth = Math.min(180, window.innerWidth * 0.4)
+const activeWidth = Math.min(500, window.innerWidth * 0.82)
 
-watch(() => props.initialIndex, (newIndex) => {
-  currentIndex.value = newIndex
-})
-
-const formatDate = (dateString) => {
-  if (!dateString) return ''
-  const date = new Date(dateString)
-  return date.toLocaleDateString('ko-KR', {
-    year: 'numeric',
-    month: 'long',
-    day: 'numeric'
-  })
-}
-
-const handleImageError = (event) => {
-  event.target.style.display = 'none'
-  event.target.parentElement.classList.add('no-poster')
-  event.target.parentElement.innerHTML = '<span>이미지 없음</span>'
-}
-
-const getStripStyle = (index) => {
+function getStripStyle(index) {
   const position = index - currentIndex.value
-  let translateX = 0
-  let width = STRIP_WIDTH
-  let opacity = 0.4
-  let scale = 1
-  
-  if (position === 0) {
-    width = EXPANDED_WIDTH
-    opacity = 1
-    scale = 1
-    translateX = 0
-  } else if (position < 0) {
-    translateX = -EXPANDED_WIDTH/2 - (Math.abs(position) - 1) * (STRIP_WIDTH + 20) - STRIP_WIDTH
-    opacity = 0.4 - Math.abs(position) * 0.1
-    scale = 0.95
-  } else {
-    translateX = EXPANDED_WIDTH/2 + (position - 1) * (STRIP_WIDTH + 20) + STRIP_WIDTH
-    opacity = 0.4 - Math.abs(position) * 0.1
-    scale = 0.95
-  }
-  
+  const distance = Math.abs(position)
+  const offset = distance && activeWidth / 2 + stripWidth / 2 + GAP + (distance - 1) * (stripWidth + GAP)
   return {
-    transform: `translateX(calc(-50% + ${translateX}px)) scale(${scale})`,
-    width: `${width}px`,
-    zIndex: 10 - Math.abs(position),
-    opacity
+    transform: `translateX(calc(-50% + ${Math.sign(position) * offset}px)) scale(${distance ? 0.95 : 1})`,
+    width: `${distance ? stripWidth : activeWidth}px`,
+    zIndex: 10 - distance,
+    opacity: distance ? Math.max(0, 0.5 - distance * 0.1) : 1,
   }
 }
 
-const handleStripClick = (index, movie) => {
-  const currentTime = new Date().getTime()
-  const timeDiff = currentTime - lastClickTime.value
-
-  if (Math.abs(index - currentIndex.value) <= 1) {
-    if (index === currentIndex.value && timeDiff < DOUBLE_CLICK_THRESHOLD) {
-      router.push({
-        name: 'MovieDetail',
-        params: { id: String(movie.id) }
-      })
-    } else {
-      currentIndex.value = index
-    }
-  }
-  
-  lastClickTime.value = currentTime
+function move(step) {
+  currentIndex.value = Math.max(0, Math.min(props.movies.length - 1, currentIndex.value + step))
 }
 
-const prevSlide = () => {
-  if (currentIndex.value > 0) {
-    currentIndex.value--
-  }
+function onKeydown({ key }) {
+  if (key === 'ArrowLeft') move(-1)
+  if (key === 'ArrowRight') move(1)
 }
 
-const nextSlide = () => {
-  if (currentIndex.value < categoryMovies.value.length - 1) {
-    currentIndex.value++
-  }
-}
-
-const handleKeydown = (e) => {
-  if (['ArrowLeft', 'ArrowRight', 'Escape'].includes(e.key)) {
-    e.preventDefault()
-  }
-  
-  if (e.key === 'ArrowLeft') {
-    prevSlide()
-  } else if (e.key === 'ArrowRight') {
-    nextSlide()
-  } else if (e.key === 'Escape') {
-    emit('close')
-  }
-}
-
-// 좋아요 기능 구현
-// 좋아요 관련 함수 추가
-const handleLikeClick = async (movieId) => {
-  try {
-    if (!accountStore.isLogin) {
-      router.push('/login')
-      return
-    }
-    
-    isLikeLoading.value = true
-    await movieStore.toggleMovieLike(movieId)
-  } catch (error) {
-    console.error('좋아요 처리 중 오류:', error)
-  } finally {
-    isLikeLoading.value = false
-  }
-}
-
-const isLiked = (movieId) => {
-  return movieStore.isMovieLiked(movieId)
-}
-
-
-onMounted(() => {
-  document.addEventListener('keydown', handleKeydown)
-  if (accountStore.isLogin) {
-    movieStore.initializeLikedMovies()
-  }
-})
-
-onUnmounted(() => {
-  document.removeEventListener('keydown', handleKeydown)
-})
+onMounted(() => dialog.value.showModal())
 </script>
 
 <style scoped>
@@ -501,5 +346,28 @@ onUnmounted(() => {
   cursor: wait;
 }
 
+.modal-overlay {
+  box-sizing: border-box;
+  width: 100vw;
+  height: 100dvh;
+  max-width: none;
+  max-height: none;
+  margin: 0;
+  border: 0;
+  color: white;
+  padding: 0;
+}
 
+.detail-link {
+  display: inline-block;
+  margin-top: 16px;
+  padding: 8px 16px;
+  border: 1px solid rgba(255, 255, 255, 0.3);
+  border-radius: 20px;
+  font-size: 0.85rem;
+}
+
+.detail-link:hover {
+  background: rgba(255, 255, 255, 0.1);
+}
 </style>

@@ -1,74 +1,44 @@
 <template>
-  <div class="position-relative">
-    <header>
-    <RouterLink class="logo" :to="{name: 'MainView'}"><img src="@/assets/logo.png" alt="logo"></RouterLink> 
-    <nav class="nav-link main-nav">
-      <RouterLink class="nav-link" :to="{name: 'TheaterReview'}">Cinema Info</RouterLink> 
-      <RouterLink class="nav-link" :to="{name: 'Ticket'}">Ticket Info</RouterLink> 
+  <header>
+    <RouterLink class="logo" :to="{ name: 'MainView' }">
+      <img src="@/assets/logo.png" alt="WANTVIE">
+    </RouterLink>
+    <nav class="main-nav">
+      <RouterLink class="nav-link" :to="{ name: 'TheaterReview' }">Cinema Info</RouterLink>
+      <RouterLink class="nav-link" :to="{ name: 'Ticket' }">Ticket Info</RouterLink>
     </nav>
-      <!-- 로그인 상태에 따라 다른 버튼들 표시 -->
-      <div class="auth-buttons" v-if="!store.isLogin">
-        <RouterLink 
-          class="nav-btn login-btn" 
-          :to="{name: 'LogInView'}"
-        >
-          Login
-        </RouterLink>
-        <RouterLink 
-          class="nav-btn signup-btn" 
-          :to="{name: 'SignUpView'}"
-        >
-          Sign Up
-        </RouterLink>
-      </div>
-      <div v-else class="auth-buttons">
-        <button @click="handleLogout" :disabled="isLoading" class="logout-btn">
-          {{ isLoading ? '로그아웃 중...' : '로그아웃' }}
-        </button>
-        <RouterLink 
-          class="nav-btn" 
-          :to="{name: 'ProfileView', params: { id: store.currentUser?.id }}"
-        >
-          Profile
-        </RouterLink>
-      </div>
-    </header>
-    <RouterView />
-  </div>
+    <div v-if="account.isLogin" class="auth-buttons">
+      <button class="nav-btn logout-btn" @click="logOut">로그아웃</button>
+      <RouterLink v-if="account.user" class="nav-btn" :to="{ name: 'ProfileView', params: { id: account.user.id } }">
+        Profile
+      </RouterLink>
+    </div>
+    <div v-else class="auth-buttons">
+      <RouterLink class="nav-btn" :to="{ name: 'LogInView' }">Login</RouterLink>
+      <RouterLink class="nav-btn signup-btn" :to="{ name: 'SignUpView' }">Sign Up</RouterLink>
+    </div>
+  </header>
+  <RouterView />
 </template>
 
 <script setup>
-import { RouterLink, RouterView } from 'vue-router'
-import { useAccountStore } from '@/stores/account'  // store import
-import { onMounted, ref } from 'vue'
-import { useAuthStore } from '@/stores/auth'
 import { useRouter } from 'vue-router'
 
-// account store 사용
-const store = useAccountStore()
+import { useAccountStore } from '@/stores/account'
 
-
-const authStore = useAuthStore()
+const account = useAccountStore()
 const router = useRouter()
-const isLoading = ref(false)
-const showForceLogout = ref(false)
 
-const handleLogout = async () => {
-  await store.logOut()
+// 토큰이 만료됐다면 client.js가 로그아웃 상태로 바꾼다.
+account.fetchUser().catch(() => {})
+
+async function logOut() {
+  await account.logOut()
+  router.push({ name: 'MainView' })
 }
-
-onMounted(async () => {
-  if (store.isLogin && !store.currentUser) {
-    await store.fetchCurrentUser()
-  }
-})
 </script>
 
 <style scoped>
-.position-relative{
-  position: relative;
-  height: 100%;
-}
 header{
   background: #0e0e0e;
   width: 100%;
@@ -78,7 +48,6 @@ header{
   align-items: center;
   position: sticky;
   top: 0;
-  z-index: 2000;
 }
 .logo {
   position: absolute;
@@ -138,22 +107,78 @@ header{
   right: auto;
 }
 
-.logout-btn{
-  top: 15px;
-  right: 40px;
-  padding: 10px 30px;
-  border: 1px solid #c7c7c7;
-  color: #f5f5f5;
-  border-radius: 20px;
-  text-decoration: none;
-  font-size: 15px;
-  font-weight: bold;
-  background: transparent; /* button 요소를 위해 추가 */
-  cursor: pointer;
-}
-
 .logout-btn:hover {
   background-color: #c73535; /* 로그아웃 버튼은 다른 색상으로 구분 */
   border-color: #c73535;
+}
+
+header {
+  z-index: 100;
+  min-height: 56px;
+}
+
+.logo {
+  z-index: 1;
+}
+
+.nav-link:hover,
+.nav-link.router-link-active {
+  color: #22c55e;
+}
+
+@media (max-width: 1000px) {
+  .logo {
+    left: 16px;
+    margin: 0;
+    padding: 0;
+  }
+
+  .logo img {
+    width: 130px;
+    display: block;
+  }
+
+  .main-nav {
+    width: auto;
+    left: 170px;
+    margin: 0;
+    gap: 24px;
+  }
+
+  .auth-buttons {
+    right: 16px;
+  }
+
+  .nav-btn {
+    padding: 8px 14px;
+    font-size: 13px;
+  }
+}
+
+@media (max-width: 600px) {
+  header {
+    display: grid;
+    grid-template-columns: 1fr auto;
+    align-items: center;
+    gap: 8px;
+    height: auto;
+    padding: 10px 16px;
+    box-sizing: border-box;
+  }
+
+  .logo,
+  .main-nav,
+  .auth-buttons {
+    position: static;
+  }
+
+  .logo img {
+    width: 110px;
+  }
+
+  .main-nav {
+    grid-row: 2;
+    grid-column: 1 / -1;
+  }
 }
 </style>

@@ -1,101 +1,85 @@
-// src/App.vue
 <template>
-  <div class="Cinema-container">
-    <header class="Cinema-header">
-      <h1>영화관 리뷰 게시판</h1>
-      <nav>
-        <button @click="currentView = 'list'">리뷰 목록</button>
-        <button @click="currentView = 'write'">리뷰 작성</button>
-      </nav>
-    </header>
+  <main class="board">
+    <div class="board-header">
+      <h1>영화관 리뷰</h1>
+      <button :class="{ primary: !isWriting }" @click="toggleForm">{{ isWriting ? '취소' : '리뷰 작성' }}</button>
+    </div>
 
-    <review-list v-if="currentView === 'list'" 
-      :reviews="reviews"
-      @delete-review="deleteReview"
-    />
-    <review-form v-else
-      @add-review="addReview"
-    />
-  </div>
+    <form v-if="isWriting" class="board-form" @submit.prevent="submit">
+      <label>영화 제목<input v-model.trim="form.movie_title" required maxlength="100"></label>
+      <label>극장<input v-model.trim="form.theater" required maxlength="100"></label>
+      <label class="wide">
+        평점
+        <select v-model.number="form.rating">
+          <option v-for="n in [5, 4, 3, 2, 1]" :key="n" :value="n">{{ '★'.repeat(n) }} {{ n }}점</option>
+        </select>
+      </label>
+      <label class="wide">내용<textarea v-model.trim="form.content" required maxlength="2000"></textarea></label>
+      <p v-if="formError" class="error wide" role="alert">{{ formError }}</p>
+      <button class="primary wide" :disabled="isSaving">등록</button>
+    </form>
+
+    <article v-for="review in posts" :key="review.id" class="post">
+      <div class="post-head">
+        <h2>{{ review.theater }}</h2>
+        <span class="muted">{{ review.movie_title }}</span>
+        <span class="stars" :aria-label="`${review.rating}점`">{{ '★'.repeat(review.rating) }}{{ '☆'.repeat(5 - review.rating) }}</span>
+      </div>
+      <p class="content">{{ review.content }}</p>
+      <div class="post-foot">
+        <RouterLink :to="{ name: 'ProfileView', params: { id: review.user } }">{{ review.username }}</RouterLink>
+        <span>{{ timeAgo(review.created_at) }}</span>
+        <button v-if="review.user === account.user?.id" class="push" @click="remove(review.id)">삭제</button>
+      </div>
+    </article>
+    <PostListState :posts="posts" :total="total" :is-loading="isLoading" :error="error" @more="loadMore" @retry="load()" />
+  </main>
 </template>
 
-<script>
-import { ref } from 'vue'
-import ReviewList from '@/components/community/ReviewList.vue'
-import ReviewForm from '@/components/community/ReviewForm.vue'
+<script setup>
+import { reactive, ref } from 'vue'
 
-export default {
-  name: 'App',
-  components: {
-    ReviewList,
-    ReviewForm
-  },
-  setup() {
-    const currentView = ref('list')
-    const reviews = ref([
-      {
-        id: 1,
-        movieTitle: '인터스텔라',
-        theater: 'CGV 강남',
-        rating: 5,
-        content: '편안하고 조용한 좋은 좌석...',
-        author: '영화팬1',
-        date: '2024-03-15'
-      },
-      // 초기 더미 데이터
-    ])
+import { api, errorMessage } from '@/api/client'
+import PostListState from '@/components/community/PostListState.vue'
+import { useLogin } from '@/composables/useLogin'
+import { usePosts } from '@/composables/usePosts'
+import { useAccountStore } from '@/stores/account'
+import { timeAgo } from '@/utils'
+import '@/components/community/board.css'
 
-    const addReview = (newReview) => {
-      reviews.value.push({
-        id: reviews.value.length + 1,
-        ...newReview,
-        date: new Date().toISOString().split('T')[0]
-      })
-      currentView.value = 'list'
-    }
+const URL = 'theater-reviews/'
+const EMPTY = { movie_title: '', theater: '', rating: 5, content: '' }
 
-    const deleteReview = (id) => {
-      reviews.value = reviews.value.filter(review => review.id !== id)
-    }
+const account = useAccountStore()
+const { requireLogin } = useLogin()
+const { posts, total, isLoading, error, load, loadMore, removePost } = usePosts(URL)
+const form = reactive({ ...EMPTY })
+const isWriting = ref(false)
+const isSaving = ref(false)
+const formError = ref('')
 
-    return {
-      currentView,
-      reviews,
-      addReview,
-      deleteReview
-    }
+function toggleForm() {
+  if (requireLogin()) isWriting.value = !isWriting.value
+}
+
+async function submit() {
+  isSaving.value = true
+  formError.value = ''
+  try {
+    await api.post(URL, form)
+    Object.assign(form, EMPTY)
+    isWriting.value = false
+    load()
+  } catch (failure) {
+    formError.value = errorMessage(failure, '등록하지 못했습니다.')
+  } finally {
+    isSaving.value = false
   }
 }
+
+function remove(id) {
+  if (confirm('리뷰를 삭제할까요?')) removePost(id).catch((failure) => (error.value = errorMessage(failure)))
+}
+
+load()
 </script>
-
-<style>
-.Cinema-container {
-  max-width: 800px;
-  margin: 0 auto;
-  padding: 20px;
-}
-
-.Cinema-header {
-  margin-bottom: 30px;
-  text-align: center;
-}
-
-nav {
-  margin-top: 20px;
-}
-
-button {
-  margin: 0 10px;
-  padding: 8px 16px;
-  border: none;
-  border-radius: 4px;
-  background-color: #4CAF50;
-  color: white;
-  cursor: pointer;
-}
-
-button:hover {
-  background-color: #45a049;
-}
-</style>
-

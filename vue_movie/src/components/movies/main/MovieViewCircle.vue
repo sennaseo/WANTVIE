@@ -1,199 +1,133 @@
 <template>
-  <div v-if="hasError" class="error-message">
-    {{ errorMessage }}
-  </div>
   <div class="slider-container">
     <TransitionGroup name="carousel">
-      <div
-        v-for="(item, index) in visibleSlides"
-        :key="item.id"
-        :class="['slide', `slide-${index + 1}`]"
-      >
-        <MovieViewCircleItem v-if="index === 2" class="z-10"/>
-        <div class="circular-slide" @click="navigateToList(item.type)">
-          <img 
-            :src="item.posterUrl" 
-            :alt="item.title"
-            @error="handleImageError"
-          >
+      <div v-for="(item, index) in visibleSlides" :key="item.id" :class="['slide', `slide-${index + 1}`]">
+        <MovieViewCircleItem v-if="index === CENTER" />
+        <div
+          class="circular-slide"
+          role="button"
+          :tabindex="index === CENTER ? 0 : -1"
+          :aria-label="`${item.title} 보기`"
+          @click="select(item, index)"
+          @keydown.enter="select(item, index)"
+        >
+          <img v-if="item.poster" :src="item.poster" alt="">
           <div class="wave-overlay"></div>
           <div class="content">
             <div class="date">{{ item.subtitle }}</div>
             <h2 class="title">{{ item.title }}</h2>
             <p class="description">{{ item.description }}</p>
-            <p class="movie-count" v-if="item.count">
-              {{ item.count }}편의 영화
-            </p>
+            <p v-if="item.count" class="movie-count">{{ item.count }}편의 영화</p>
           </div>
         </div>
       </div>
     </TransitionGroup>
   </div>
   <div class="controls">
-    <p @click="prevSlide" class="control-btn">⟵</p>
-    <button @click="prevSlide" class="control-btn">PREV</button>
+    <button class="control-btn arrow" aria-label="이전" @click="move(-1)">⟵</button>
+    <button class="control-btn" @click="move(-1)">PREV</button>
     <p class="control-text">Scroll to see more</p>
-    <button @click="nextSlide" class="control-btn">NEXT</button>
-    <p @click="nextSlide" class="control-btn">⟶</p>
+    <button class="control-btn" @click="move(1)">NEXT</button>
+    <button class="control-btn arrow" aria-label="다음" @click="move(1)">⟶</button>
   </div>
 </template>
 
 <script setup>
-import { ref, onMounted, computed } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
-import { useMovieStore } from '@/stores/movie'
+
+import { useLogin } from '@/composables/useLogin'
+import { useAccountStore } from '@/stores/account'
+import { useCatalogStore, WEATHERS } from '@/stores/catalog'
 import MovieViewCircleItem from './MovieViewCircleItem.vue'
 
+const CENTER = 2
+
 const router = useRouter()
-const movieStore = useMovieStore()
-const defaultPosterUrl = '/api/placeholder/500/750'
+const account = useAccountStore()
+const catalog = useCatalogStore()
+const { requireLogin } = useLogin()
 
-// 현재 활성 슬라이드 인덱스를 추적하는 ref
-const currentIndex = ref(0)
+const weather = catalog.load('daily_weather_movies/')
+const newMovies = catalog.load('new_movies/')
+const actor = catalog.load('random_actor_movies/')
+const genre = catalog.load('random_genre_movies/')
+const recommend = ref(null)
 
-// 기본 슬라이드 데이터
+watch(
+  () => account.isLogin,
+  (isLogin) => (recommend.value = isLogin ? catalog.load('recommend/', { force: true }) : null),
+  { immediate: true },
+)
+
+const toSlide = (list) => ({ poster: list?.movies[0]?.poster, count: list?.movies.length })
+
 const slides = computed(() => [
   {
-    id: 1,
-    type: 'recommend',
+    id: 'recommend',
     title: '맞춤 추천 플레이리스트',
-    subtitle: movieStore.isAuthenticated
-      ? `${movieStore.randomPlaylistData.playlist_creator || '시스템'}의 추천`
+    subtitle: account.isLogin
+      ? `${recommend.value?.data?.playlist_creator ?? 'WANTVIE'}의 추천`
       : '로그인이 필요한 서비스입니다',
-    description: movieStore.isAuthenticated
-      ? movieStore.randomPlaylistData.playlist_title || '추천 플레이리스트'
+    description: account.isLogin
+      ? recommend.value?.data?.playlist_title ?? '추천 플레이리스트'
       : '로그인 후 맞춤 추천을 확인하세요',
-    count: movieStore.randomPlaylistData.movies?.length || 0,
-    posterUrl: movieStore.randomPlaylistData.movies?.[0]?.poster_url || defaultPosterUrl
+    ...toSlide(recommend.value),
   },
   {
-    id: 2,
-    type: 'weather',
+    id: 'weather',
     title: '날씨별 추천',
-    subtitle: `현재 날씨: ${movieStore.weatherData.condition || '로딩중'}`,
-    description: movieStore.weatherData.message || '오늘 날씨에 어울리는 영화',
-    count: movieStore.weatherData.movies?.length || 0,
-    posterUrl: movieStore.weatherData.movies?.[0]?.poster_url || defaultPosterUrl
+    subtitle: weather.data
+      ? `현재 날씨: ${WEATHERS[weather.data.weather.condition]} ${weather.data.weather.temperature}`
+      : '현재 날씨 확인 중',
+    description: weather.data?.message ?? '오늘 날씨에 어울리는 영화',
+    ...toSlide(weather),
   },
   {
-    id: 3,
-    type: 'new',
+    id: 'new',
     title: '신작 영화',
     subtitle: '최신 개봉작',
-    description: '새롭게 개봉한 영화와 개봉 예정작',
-    count: movieStore.newMovies?.length || 0,
-    posterUrl: movieStore.newMovies?.[0]?.poster || defaultPosterUrl
+    description: '최근 개봉한 영화를 만나보세요',
+    ...toSlide(newMovies),
   },
   {
-    id: 4,
-    type: 'actor',
+    id: 'actor',
     title: '배우 특집',
-    subtitle: movieStore.randomActorData?.actor?.name || '배우 특집',
+    subtitle: actor.data?.actor.name ?? '배우 특집',
     description: '배우의 다양한 출연작을 만나보세요',
-    count: movieStore.randomActorData?.total_movies || 0,
-    posterUrl: movieStore.randomActorData?.movies?.[0]?.poster_url || defaultPosterUrl
+    ...toSlide(actor),
   },
   {
-    id: 5,
-    type: 'genre',
+    id: 'genre',
     title: '장르별 추천',
-    subtitle: movieStore.randomGenreData?.genre?.name ? 
-      `${movieStore.randomGenreData.genre.name} 장르` : '장르 특선',
+    subtitle: genre.data ? `${genre.data.genre.name} 장르` : '장르 특선',
     description: '선택된 장르의 인기 영화들',
-    count: movieStore.randomGenreData?.total_movies || 0,
-    posterUrl: movieStore.randomGenreData?.movies?.[0]?.poster_url || defaultPosterUrl
-  }
-].map(slide => ({
-  ...slide,
-  posterUrl: slide.posterUrl || defaultPosterUrl
-})))
+    ...toSlide(genre),
+  },
+])
 
-// 현재 보이는 슬라이드 계산
-const visibleSlides = computed(() => {
-  const totalSlides = slides.value.length
-  const result = []
-  
-  for (let i = 0; i < 5; i++) {
-    const index = (currentIndex.value + i) % totalSlides
-    result.push(slides.value[index])
-  }
-  
-  return result
-})
+const currentIndex = ref(0)
+const visibleSlides = computed(() =>
+  slides.value.map((_, i) => slides.value[(currentIndex.value + i) % slides.value.length]),
+)
 
-// 에러 상태
-const hasError = computed(() => movieStore.error !== null)
-const errorMessage = computed(() => movieStore.error || '데이터를 불러오는데 실패했습니다.')
-
-// 슬라이드 제어 함수
-const nextSlide = () => {
-  currentIndex.value = (currentIndex.value + 1) % slides.value.length
+function move(step) {
+  const { length } = slides.value
+  currentIndex.value = (currentIndex.value + step + length) % length
 }
 
-const prevSlide = () => {
-  currentIndex.value = (currentIndex.value - 1 + slides.value.length) % slides.value.length
-}
-
-// 이미지 에러 처리
-const handleImageError = (event) => {
-  event.target.src = defaultPosterUrl
-}
-
-// 네비게이션 함수
-const navigateToList = (type) => {
-  if (type === 'recommend' && !movieStore.isAuthenticated) {
-    router.push({
-      name: 'login',
-      query: { redirect: '/recommendations' }
-    })
+// 옆 원은 가운데로 옮기고, 가운데 원은 해당 목록으로 이동한다.
+function select(item, index) {
+  if (index !== CENTER) return move(index - CENTER)
+  if (item.id === 'recommend') {
+    const id = recommend.value?.data?.playlist_id
+    if (requireLogin() && id) router.push({ name: 'PlaylistView', params: { id } })
     return
   }
-  
-  switch (type) {
-    case 'recommend':
-      router.push('/recommendations')
-      break
-    case 'weather':
-      router.push('/weather-recommendations')
-      break
-    case 'new':
-      router.push('/new-releases')
-      break
-    case 'actor':
-      router.push('/actor-spotlight')
-      break
-    case 'genre':
-      router.push('/genre-recommendations')
-      break
-  }
+  document
+    .getElementById(`section-${item.id}`)
+    ?.scrollIntoView({ behavior: 'smooth', block: 'center', inline: 'center' })
 }
-
-// 데이터 로딩
-onMounted(async () => {
-  const loadData = async (fetchFn, errorMsg) => {
-    try {
-      await fetchFn()
-    } catch (error) {
-      console.error(errorMsg, error)
-    }
-  }
-
-  const requests = [
-    loadData(movieStore.fetchTodayWeatherMovies, '날씨 영화 로딩 실패'),
-    loadData(movieStore.fetchNewMovies, '신작 영화 로딩 실패'),
-    loadData(movieStore.fetchRandomActorMovies, '배우 영화 로딩 실패'),
-    loadData(movieStore.fetchRandomGenreMovies, '장르 영화 로딩 실패')
-  ]
-
-  if (movieStore.isAuthenticated) {
-    requests.push(loadData(
-      movieStore.fetchRandomRecommendations, 
-      '추천 영화 로딩 실패'
-    ))
-  }
-
-  await Promise.allSettled(requests)
-})
 </script>
 
 <style scoped>
@@ -271,13 +205,6 @@ onMounted(async () => {
 .date { font-size: 14px; margin-bottom: 10px; }
 .title { font-size: 36px; font-weight: bold; margin-bottom: 10px; }
 .description { font-size: 14px; margin-bottom: 20px; }
-.buy-btn {
-  padding: 10px 30px;
-  background: white;
-  border: none;
-  border-radius: 20px;
-  cursor: pointer;
-}
 
 /* 슬라이드 위치 - 5개 기준 */
 .slide-1 {
@@ -414,26 +341,6 @@ onMounted(async () => {
   margin-top: 10px; 
 }
 
-.price {
-  transform: translateY(20px);
-  transition: all 0.6s ease 0.6s;
-  margin-top: 10px; 
-}
-
-.buy-btn {
-  transform: translateY(20px);
-  opacity: 0;
-  transition: all 0.6s ease 0.7s;
-  margin-top: 10px; 
-}
-
-.music-bar{
-  position: absolute;
-  z-index: -100;
-  width: 100vw;
-  opacity: 80%;
-}
-
 /* 중앙 슬라이드의 컨텐츠 요소들 애니메이션 */
 .slide-3 .content .date,
 .slide-3 .content .title,
@@ -534,5 +441,34 @@ onMounted(async () => {
 @keyframes fadeIn {
   from { opacity: 0; transform: translateY(-20px); }
   to { opacity: 1; transform: translateY(0); }
+}
+
+.circular-slide {
+  cursor: pointer;
+}
+
+.circular-slide:focus-visible {
+  outline: 3px solid #22c55e;
+  outline-offset: 6px;
+}
+
+@media (max-width: 768px) {
+  .slide {
+    width: min(74vw, 60vh);
+    height: min(74vw, 60vh);
+  }
+
+  .title {
+    font-size: 24px;
+  }
+
+  .controls {
+    gap: 24px;
+    white-space: nowrap;
+  }
+
+  .control-btn.arrow {
+    display: none;
+  }
 }
 </style>

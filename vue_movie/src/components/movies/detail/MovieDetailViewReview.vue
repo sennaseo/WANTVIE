@@ -1,95 +1,55 @@
 <template>
-  <div class="review-section">
+  <form class="review-section" @submit.prevent="submit">
     <div class="review-box">
-      <div class="rating-stars">
-        <span 
-          v-for="star in 5" 
+      <div class="rating-stars" role="group" aria-label="별점">
+        <button
+          v-for="star in 5"
           :key="star"
-          @click="rating = star"
+          type="button"
           class="star"
-          :class="{ 'selected': star <= rating }"
+          :class="{ selected: star <= form.rank }"
+          :aria-label="`${star}점`"
+          :aria-pressed="star === form.rank"
+          @click="form.rank = star"
         >
-          {{ star <= rating ? '★' : '☆' }}
-        </span>
-      </div>
-      <div class="input-box">
-        <input 
-          type="text" 
-          v-model="content" 
-          class="review-input"
-          placeholder="영화 어떠셨나요?"
-          @keyup.enter="submitReview"
-        >
-        <button 
-          class="submit-button" 
-          @click="submitReview"
-          :disabled="!isValidInput"
-        >
-          {{ editReview ? '수정' : '작성' }}
+          {{ star <= form.rank ? '★' : '☆' }}
         </button>
       </div>
+      <div class="input-box">
+        <input v-model.trim="form.content" class="review-input" placeholder="영화 어떠셨나요?" aria-label="리뷰 내용" maxlength="2000">
+        <button class="submit-button" :disabled="!form.content || !form.rank || isSaving">
+          {{ review ? '수정' : '작성' }}
+        </button>
+      </div>
+      <p v-if="error" class="error" role="alert">{{ error }}</p>
     </div>
-  </div>
+  </form>
 </template>
 
 <script setup>
-import { useReviewStore } from '@/stores/review';
-import { ref, computed, watch } from 'vue'
+import { reactive, ref } from 'vue'
+
+import { errorMessage } from '@/api/client'
+import { useReviewStore } from '@/stores/review'
+
+const props = defineProps({ review: { type: Object, default: null } })
+const emit = defineEmits(['done'])
 
 const store = useReviewStore()
-const props = defineProps({
-  movieId: {
-    type: [String, Number],
-    required: true
-  },
-  editReview: {
-    type: Object,
-    default: null
-  }
-})
+const form = reactive({ rank: props.review?.rank ?? 0, content: props.review?.content ?? '' })
+const isSaving = ref(false)
+const error = ref('')
 
-const emit = defineEmits(['submit'])
-
-const rating = ref(props.editReview?.rank || 0)
-const content = ref(props.editReview?.content || '')
-
-// 입력값 유효성 검사
-const isValidInput = computed(() => {
-  return content.value.trim() && rating.value > 0
-})
-
-// editReview props 변경 감지
-watch(() => props.editReview, (newVal) => {
-  if (newVal) {
-    rating.value = newVal.rank || 0
-    content.value = newVal.content || ''
-  }
-})
-
-const submitReview = async () => {
-  if (!isValidInput.value) {
-    alert('별점과 내용을 모두 입력해주세요.')
-    return
-  }
-
+async function submit() {
+  isSaving.value = true
+  error.value = ''
   try {
-    const reviewData = {
-      rank: rating.value,
-      content: content.value.trim()
-    }
-
-    if (props.editReview) {
-      await store.updateReview(props.editReview.id, reviewData, props.movieId)
-    } else {
-      await store.createReview(props.movieId, reviewData)
-    }
-
-    emit('submit')
-    rating.value = 0
-    content.value = ''
-  } catch (error) {
-    console.error('리뷰 제출 실패:', error)
-    alert('리뷰 작성에 실패했습니다.')
+    await store.saveReview(form, props.review?.id)
+    emit('done')
+  } catch (failure) {
+    error.value = errorMessage(failure, '리뷰를 저장하지 못했습니다.')
+  } finally {
+    isSaving.value = false
   }
 }
 </script>
@@ -179,5 +139,21 @@ const submitReview = async () => {
   -webkit-text-fill-color: #fff;
   -webkit-box-shadow: 0 0 0px 1000px #262626 inset;
   transition: background-color 5000s ease-in-out 0s;
+}
+
+.star {
+  padding: 0;
+  border: 0;
+  background: none;
+}
+
+.review-input {
+  min-width: 0;
+}
+
+.error {
+  margin: 12px 0 0;
+  color: #ff7b7b;
+  font-size: 14px;
 }
 </style>

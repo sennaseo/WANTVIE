@@ -1,218 +1,136 @@
 <template>
-  <div class="other-playlists-section">
+  <section class="other-playlists-section">
     <h2 class="section-title">다른 플레이 리스트</h2>
-    
+
     <div class="slider-container">
-      <button class="slide-button prev" @click="slideLeft">
+      <button class="slide-button prev" aria-label="이전" @click="slide(-1)">
         <span class="arrow">❮</span>
       </button>
 
-      <div class="slider-wrapper" ref="sliderWrapper">
+      <div ref="slider" class="slider-wrapper">
         <div class="playlists-slider">
-          <div class="playlist-card">
-            <!-- 메인 이미지 및 제목 -->
+          <article v-for="card in cards" :id="`section-${card.id}`" :key="card.id" class="playlist-card">
             <div class="main-content">
               <div class="thumbnail">
-                <img 
-                  v-if="movieStore.shortMovies[0]?.poster"
-                  :src="movieStore.shortMovies[0].poster"
-                  :alt="movieStore.shortMovies[0].title"
-                >
+                <img v-if="card.list.movies[0]" :src="card.list.movies[0].poster" alt="" loading="lazy">
               </div>
               <div class="title-flex">
                 <div class="title-info">
-                <h3>점심시간 플레이 리스트</h3>
-                <p class="likes">좋아요 5 개</p>
+                  <h3>{{ card.title }}</h3>
+                  <p v-if="card.like" class="likes">
+                    좋아요 {{ card.like.likeCount(card.likeId, card.list.data.like_count) }} 개
+                  </p>
+                </div>
               </div>
-              </div>
-
             </div>
-            <p class="description">짧은 휴식시간에 보기 좋은 30분 이내의 짧은 영화 모음</p>
+            <p class="description">{{ card.description }}</p>
 
-            <!-- 서브 리스트 -->
+            <ListState :list="card.list" @retry="catalog.load(card.url)" />
             <div class="sub-playlist">
-              <div 
-                v-for="(movie, index) in movieStore.shortMovies.slice(0, 4)" 
+              <RouterLink
+                v-for="movie in card.list.movies.slice(0, 4)"
                 :key="movie.id"
                 class="sub-item"
-                @click="goToDetail(movie.id)"
+                :to="{ name: 'MovieDetail', params: { id: movie.id } }"
               >
                 <div class="sub-thumbnail">
-                  <img 
-                    :src="movie.poster || '/default-movie.jpg'" 
-                    :alt="movie.title"
-                  >
+                  <img :src="movie.poster" alt="" loading="lazy">
                 </div>
                 <div class="sub-info">
                   <p class="sub-title">{{ movie.title }}</p>
                   <div class="sub-details">
-                    <span class="runtime">{{ movie.runtime }}분</span>
+                    <span v-if="movie.runtime" class="runtime">{{ movie.runtime }}분</span>
                     <span class="rating">★ {{ movie.vote_average }}</span>
                   </div>
                 </div>
-                <button class="more-btn">⋮</button>
-              </div>
-              <hr>
+              </RouterLink>
             </div>
 
-
-            <!-- 컨트롤 버튼 -->
             <div class="controls">
-              <button class="play-btn">▶</button>
-              <button class="like-btn">♡</button>
-            </div>
-          </div>
-
-          <div class="playlist-card">
-            <!-- 메인 이미지 및 제목 -->
-            <div class="main-content">
-              <div class="thumbnail">
-                <img 
-                v-if="movieStore.randomActorData?.movies?.[0]?.poster_url"
-                  :src="movieStore.randomActorData.movies[0].poster_url"
-                  :alt="movieStore.randomActorData?.actor?.name"
-                >
-              </div>
-              <div class="title-flex">
-                <div class="title-info">
-                  <h3>{{movieStore.randomActorData?.actor?.name}} 플레이 리스트</h3>
-                  <p class="likes">좋아요 5 개</p>  
-                </div>
-              </div>
-            </div>
-            <p class="description">{{movieStore.randomActorData?.actor?.name}} 배우의 다양한 출연작을 만나보세요</p>
-
-            <!-- 서브 리스트 -->
-            <div class="sub-playlist">
-              <div 
-                v-for="(movie, index) in movieStore.randomActorData.movies.slice(0, 4)" 
-                :key="movie.movie_id"
-                class="sub-item"
-                @click="goToDetail(movie.movie_id)"
+              <button
+                class="play-btn"
+                :aria-label="`${card.title} 재생`"
+                :disabled="!card.list.movies.length"
+                @click="playing = card.list.movies"
               >
-                <div class="sub-thumbnail">
-                  <img 
-                    :src="movie.poster_url || '/default-movie.jpg'" 
-                    :alt="movie.title"
-                  >
-                </div>
-                <div class="sub-info">
-                  <p class="sub-title">{{ movie.title }}</p>
-                  <div class="sub-details">
-                    <span class="runtime">{{ movie.runtime }}분</span>
-                    <span class="rating">★ {{ movie.vote_average }}</span>
-                  </div>
-                </div>
-                <button class="more-btn">⋮</button>
-                <hr>
-              </div>
-              <hr>
-            </div>
-
-
-            <!-- 컨트롤 버튼 -->
-            <div class="controls">
-              <button class="play-btn">▶</button>
-              <button class="like-btn">♡</button>
-            </div>
-          </div>
-
-          <div class="playlist-card">
-            <!-- 메인 이미지 및 제목 -->
-            <div class="main-content">
-              <div class="thumbnail">
-                <img 
-                  v-if="movieStore.newMovies?.[0]?.poster"
-                  :src="movieStore.newMovies[0].poster"
-                  :alt="movieStore.newMovies[0].title"
-                >
-              </div>
-              <div class="title-flex">
-                <div class="title-info">
-                  <h3>신작 플레이 리스트</h3>
-                  <p class="likes">좋아요 5 개</p>  
-                </div>
-              </div>
-            </div>
-            <p class="description">짧은 휴식시간에 보기 좋은 30분 이내의 짧은 영화 모음</p>
-
-            <!-- 서브 리스트 -->
-            <div class="sub-playlist">
-              <div 
-                v-for="(movie, index) in movieStore.newMovies.slice(0, 4)" 
-                :key="movie.id"
-                class="sub-item"
-                @click="goToDetail(movie.id)"
+                ▶
+              </button>
+              <button
+                v-if="card.like"
+                class="like-btn"
+                :class="{ liked: card.like.isLiked(card.likeId) }"
+                :aria-pressed="card.like.isLiked(card.likeId)"
+                :aria-label="`${card.title} 좋아요`"
+                @click="card.like.toggleLike(card.likeId)"
               >
-                <div class="sub-thumbnail">
-                  <img 
-                    :src="movie.poster || '/default-movie.jpg'" 
-                    :alt="movie.title"
-                  >
-                </div>
-                <div class="sub-info">
-                  <p class="sub-title">{{ movie.title }}</p>
-                  <div class="sub-details">
-                    <span class="runtime">{{ movie.runtime }}분</span>
-                    <span class="rating">★ {{ movie.vote_average }}</span>
-                  </div>
-                </div>
-                <button class="more-btn">⋮</button>
-                <hr>
-              </div>
-              <hr>
+                {{ card.like.isLiked(card.likeId) ? '♥' : '♡' }}
+              </button>
             </div>
-
-
-            <!-- 컨트롤 버튼 -->
-            <div class="controls">
-              <button class="play-btn">▶</button>
-              <button class="like-btn">♡</button>
-            </div>
-          </div>
+          </article>
         </div>
       </div>
 
-      <button class="slide-button next" @click="slideRight">
+      <button class="slide-button next" aria-label="다음" @click="slide(1)">
         <span class="arrow">❯</span>
       </button>
     </div>
-  </div>
+    <MovieViewListWeatherModal v-if="playing" :movies="playing" @close="playing = null" />
+  </section>
 </template>
 
 <script setup>
-import { ref, onMounted } from 'vue'
-import { useMovieStore } from '@/stores/movie';
-import { useRouter } from 'vue-router';
-const router = useRouter()
-const sliderWrapper = ref(null)
-const movieStore = useMovieStore()
+import { computed, ref } from 'vue'
 
-const slideLeft = () => {
-  if (sliderWrapper.value) {
-    sliderWrapper.value.scrollBy({
-      left: -320,
-      behavior: 'smooth'
-    })
-  }
-}
+import ListState from '@/components/ListState.vue'
+import { useLike } from '@/composables/useLike'
+import { useSlider } from '@/composables/useSlider'
+import { useCatalogStore } from '@/stores/catalog'
+import MovieViewListWeatherModal from './MovieViewListWeatherModal.vue'
 
-const slideRight = () => {
-  if (sliderWrapper.value) {
-    sliderWrapper.value.scrollBy({
-      left: 320,
-      behavior: 'smooth'
-    })
-  }
-}
+const catalog = useCatalogStore()
+const { slider, slide } = useSlider()
+const playlistLike = useLike('playlists')
+const playing = ref(null)
 
-const goToDetail = (movieId) => {
-  router.push(`/movies/${movieId}`)
-}
+const short = catalog.load('short/')
+const actor = catalog.load('random_actor_movies/')
+const newMovies = catalog.load('new_movies/')
+const genre = catalog.load('random_genre_movies/')
 
-onMounted(()=>{
-  movieStore.fetchShortMovies()
-})
+const cards = computed(() => [
+  {
+    id: 'short',
+    url: 'short/',
+    title: '점심시간 플레이 리스트',
+    description: '짧은 휴식시간에 보기 좋은 30분 이내의 짧은 영화 모음',
+    list: short,
+    like: short.data && playlistLike,
+    likeId: short.data?.playlist_id,
+  },
+  {
+    id: 'actor',
+    url: 'random_actor_movies/',
+    title: `${actor.data?.actor.name ?? '배우'} 플레이 리스트`,
+    description: '배우의 다양한 출연작을 만나보세요',
+    list: actor,
+  },
+  {
+    id: 'new',
+    url: 'new_movies/',
+    title: '신작 플레이 리스트',
+    description: '최근 개봉한 영화 모음',
+    list: newMovies,
+    like: newMovies.data && playlistLike,
+    likeId: newMovies.data?.playlist_id,
+  },
+  {
+    id: 'genre',
+    url: 'random_genre_movies/',
+    title: `${genre.data?.genre.name ?? '장르'} 플레이 리스트`,
+    description: '선택된 장르의 인기 영화들',
+    list: genre,
+  },
+])
 </script>
 
 <style scoped>
@@ -422,5 +340,64 @@ hr{
   background: #5c5c5c;
   height: 1px;
   border: 0;
+}
+
+.slider-wrapper {
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.sub-item {
+  border-top: 1px solid #5c5c5c;
+  border-radius: 4px;
+}
+
+.sub-item:hover {
+  background: rgba(255, 255, 255, 0.06);
+}
+
+.sub-title {
+  margin-top: 6px;
+}
+
+.sub-details {
+  padding-bottom: 6px;
+  align-items: center;
+}
+
+.play-btn:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.like-btn {
+  font-size: 20px;
+}
+
+.like-btn.liked {
+  color: #ff4081;
+}
+
+@media (max-width: 768px) {
+  .other-playlists-section {
+    padding: 20px 16px;
+  }
+
+  .slider-container {
+    padding: 0;
+  }
+
+  .slide-button {
+    display: none;
+  }
+
+  .playlist-card {
+    flex-basis: min(320px, 82vw);
+    padding: 12px;
+  }
+
+  .thumbnail {
+    height: 140px;
+  }
 }
 </style>

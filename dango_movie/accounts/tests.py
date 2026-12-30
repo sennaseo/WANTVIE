@@ -11,14 +11,14 @@ User = get_user_model()
 class AccountTests(ApiTestCase):
     def test_signup_login_logout(self):
         signup = self.client.post(
-            "/accounts/signup/", {"username": "kim", "password1": "Wantvie-23x", "password2": "Wantvie-23x"}
+            "/api/v1/auth/signup/", {"username": "kim", "password1": "Wantvie-23x", "password2": "Wantvie-23x"}
         )
         self.assertEqual(signup.status_code, 201)
-        login = self.client.post("/accounts/login/", {"username": "kim", "password": "Wantvie-23x"})
+        login = self.client.post("/api/v1/auth/login/", {"username": "kim", "password": "Wantvie-23x"})
         self.client.credentials(HTTP_AUTHORIZATION=f"Token {login.data['key']}")
-        self.assertEqual(self.client.get("/accounts/user/").data["username"], "kim")
-        self.client.post("/accounts/logout/")
-        self.assertEqual(self.client.get("/accounts/user/").status_code, 401)
+        self.assertEqual(self.client.get("/api/v1/auth/user/").data["username"], "kim")
+        self.client.post("/api/v1/auth/logout/")
+        self.assertEqual(self.client.get("/api/v1/auth/user/").status_code, 401)
 
     def test_guests_are_separate_and_expire(self):
         first, second = self.client.post("/api/v1/guest/"), self.client.post("/api/v1/guest/")

@@ -1,217 +1,84 @@
 <template>
   <div class="comment-section">
-    <!-- 댓글 토글 버튼 -->
-    <button class="comment-toggle" @click="isExpanded = !isExpanded">
-      댓글 {{ sortedComments.length }}개
-      <span class="toggle-icon" :class="{ 'rotated': isExpanded }">▼</span>
+    <button class="comment-toggle" :aria-expanded="isExpanded" @click="isExpanded = !isExpanded">
+      댓글 {{ review.comments.length }}개
+      <span class="toggle-icon" :class="{ rotated: isExpanded }">▼</span>
     </button>
 
-    <!-- 댓글 컨테이너 -->
-    <div v-show="isExpanded" class="comment-container">
-      <!-- 댓글 입력 폼 -->
-      <div v-if="accountStore.isLogin" class="comment-form">
-        <input 
-          type="text" 
-          v-model="newComment"
-          placeholder="댓글을 입력하세요"
-          class="comment-input"
-          @keyup.enter="submitComment"
-        >
-        <button 
-          @click="submitComment"
-          class="comment-submit-btn"
-          :disabled="!newComment.trim()"
-        >
-          댓글 작성
-        </button>
-      </div>
+    <div v-if="isExpanded" class="comment-container">
+      <form v-if="account.isLogin" class="comment-form" @submit.prevent="submit()">
+        <input v-model.trim="newComment" placeholder="댓글을 입력하세요" aria-label="댓글" maxlength="1000" class="comment-input">
+        <button class="comment-submit-btn" :disabled="!newComment || isSaving">댓글 작성</button>
+      </form>
+      <p v-if="error" class="no-comments" role="alert">{{ error }}</p>
 
-      <!-- 댓글 목록 -->
-      <div class="comments-list" v-if="sortedComments.length > 0">
-        <div 
-          v-for="comment in sortedComments" 
-          :key="comment.id"
-          class="comment-item"
-        >
-          <div class="comment-content">
+      <div v-if="review.comments.length" class="comments-list">
+        <div v-for="comment in review.comments" :key="comment.id" class="comment-item">
+          <form v-if="editing?.id === comment.id" class="comment-form" @submit.prevent="submit(comment.id)">
+            <input v-model.trim="editing.content" aria-label="댓글 수정" maxlength="1000" class="comment-input">
+            <button class="action-btn" :disabled="!editing.content || isSaving">확인</button>
+            <button type="button" class="action-btn" @click="editing = null">취소</button>
+          </form>
+          <div v-else class="comment-content">
             <div class="comment-user-info">
               <span class="username">{{ comment.username }}</span>
-              <p v-if="!isEditing(comment.id)" class="comment-text">{{ comment.content }}</p>
-              <div v-else class="comment-edit-form">
-                <input 
-                  type="text"
-                  v-model="editingContent"
-                  class="comment-input"
-                  @keyup.enter="handleUpdateComment(comment.id)"
-                >
-                <div class="edit-actions">
-                  <button 
-                    @click="handleUpdateComment(comment.id)"
-                    class="action-btn confirm-btn"
-                  >
-                    확인
-                  </button>
-                  <button 
-                    @click="cancelEditing"
-                    class="action-btn cancel-btn"
-                  >
-                    취소
-                  </button>
-                </div>
-              </div>
-              <span class="comment-date">{{ formatDate(comment.created_at) }}</span>
+              <p class="comment-text">{{ comment.content }}</p>
+              <span class="comment-date">{{ timeAgo(comment.created_at) }}</span>
             </div>
-            <!-- 수정/삭제 버튼 -->
-            <div v-if="accountStore.currentUser?.pk === comment.user" class="comment-actions">
-              <button 
-                v-if="!isEditing(comment.id)"
-                @click="startEditing(comment)"
-                class="action-btn"
-              >
-                수정
-              </button>
-              <button 
-                v-if="!isEditing(comment.id)"
-                @click="handleDeleteComment(comment.id)"
-                class="action-btn"
-              >
-                삭제
-              </button>
+            <div v-if="comment.user === account.user?.id" class="comment-actions">
+              <button class="action-btn" @click="editing = { id: comment.id, content: comment.content }">수정</button>
+              <button class="action-btn" @click="remove(comment.id)">삭제</button>
             </div>
           </div>
         </div>
       </div>
-
-      <!-- 댓글이 없는 경우 -->
-      <div v-else class="no-comments">
-        첫 댓글을 작성해보세요.
-      </div>
+      <p v-else class="no-comments">첫 댓글을 작성해보세요.</p>
     </div>
   </div>
 </template>
 
-
 <script setup>
-import { ref, computed } from 'vue'
-import { useReviewStore } from '@/stores/review'
+import { ref } from 'vue'
+
+import { errorMessage } from '@/api/client'
 import { useAccountStore } from '@/stores/account'
+import { useReviewStore } from '@/stores/review'
+import { timeAgo } from '@/utils'
 
-const props = defineProps({
-  reviewId: {
-    type: [Number, String],
-    required: true
-  }
-})
+const props = defineProps({ review: { type: Object, required: true } })
 
-const emit = defineEmits(['comment-added'])
+const account = useAccountStore()
 const store = useReviewStore()
-const accountStore = useAccountStore()
-const newComment = ref('')
-const editingCommentId = ref(null)
-const editingContent = ref('')
 const isExpanded = ref(false)
+const newComment = ref('')
+const editing = ref(null)
+const isSaving = ref(false)
+const error = ref('')
 
-// 댓글 목록
-const comments = computed(() => {
-  const reviewComments = store.getReviewComments(Number(props.reviewId))
-  console.log('Comments for review:', reviewComments)
-  return Array.isArray(reviewComments) ? reviewComments : []
-})
+async function run(request, onDone) {
+  isSaving.value = true
+  error.value = ''
+  try {
+    await request
+    onDone?.()
+  } catch (failure) {
+    error.value = errorMessage(failure)
+  } finally {
+    isSaving.value = false
+  }
+}
 
-// 정렬된 댓글 (최신순)
-const sortedComments = computed(() => {
-  return [...comments.value].sort((a, b) => 
-    new Date(b.created_at) - new Date(a.created_at)
-  )
-})
-
-// 날짜 포맷팅
-const formatDate = (dateString) => {
-  if (!dateString) return ''
-  const date = new Date(dateString)
-  const now = new Date()
-  const diffMinutes = Math.floor((now - date) / (1000 * 60))
-
-  if (diffMinutes < 1) return '방금 전'
-  if (diffMinutes < 60) return `${diffMinutes}분 전`
-  if (diffMinutes < 1440) return `${Math.floor(diffMinutes / 60)}시간 전`
-
-  return new Date(dateString).toLocaleDateString('ko-KR', {
-    year: 'numeric',
-    month: 'long',
-    day: 'numeric'
+function submit(id) {
+  const content = id ? editing.value.content : newComment.value
+  run(store.saveComment(props.review.id, content, id), () => {
+    if (id) editing.value = null
+    else newComment.value = ''
   })
 }
 
-// 댓글 작성 권한 확인
-const canEdit = (comment) => {
-  const currentUserId = accountStore.currentUser?.pk
-  console.log('Checking edit permission:', {
-    commentUserId: comment.user,
-    currentUserId,
-    userPk: accountStore.currentUser?.pk
-  })
-  return currentUserId && comment.user === currentUserId
+function remove(id) {
+  if (confirm('댓글을 삭제할까요?')) run(store.removeComment(id))
 }
-// 댓글 작성
-const submitComment = async () => {
-  if (!newComment.value.trim() || !accountStore.isLogin) return
-  
-  try {
-    await store.createComment(props.reviewId, newComment.value)
-    newComment.value = ''
-    emit('comment-added')
-  } catch (error) {
-    console.error('댓글 작성 실패:', error)
-  }
-}
-
-// 수정 모드 시작
-const startEditing = (comment) => {
-  if (!canEdit(comment)) return
-  editingCommentId.value = comment.id
-  editingContent.value = comment.content
-}
-
-// 수정 모드 확인
-const isEditing = (commentId) => {
-  return editingCommentId.value === commentId
-}
-
-// 수정 취소
-const cancelEditing = () => {
-  editingCommentId.value = null
-  editingContent.value = ''
-}
-
-// 댓글 수정
-const handleUpdateComment = async (commentId) => {
-  if (!editingContent.value.trim() || !accountStore.isLogin) return
-  
-  try {
-    await store.updateComment(commentId, editingContent.value)
-    cancelEditing()
-    emit('comment-added')
-  } catch (error) {
-    console.error('댓글 수정 실패:', error)
-  }
-}
-
-// 댓글 삭제
-const handleDeleteComment = async (commentId) => {
-  const comment = comments.value.find(c => c.id === commentId)
-  if (!comment || !canEdit(comment)) return
-  
-  if (!confirm('정말 삭제하시겠습니까?')) return
-  
-  try {
-    await store.deleteComment(commentId)
-    emit('comment-added')
-  } catch (error) {
-    console.error('댓글 삭제 실패:', error)
-  }
-}
-
 </script>
 
 <style scoped>
@@ -343,5 +210,17 @@ const handleDeleteComment = async (commentId) => {
   margin-top: 12px;
   padding-top: 12px;
   border-top: 1px solid #333;
+}
+
+.comment-input {
+  min-width: 0;
+}
+
+.comment-text {
+  overflow-wrap: anywhere;
+}
+
+.comment-actions {
+  white-space: nowrap;
 }
 </style>
